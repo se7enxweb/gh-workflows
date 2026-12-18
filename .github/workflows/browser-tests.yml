@@ -49,10 +49,10 @@ on:
                 type: string
                 default: "8.4"
             composer-audit-ignore:
-                description: "Ignore the known advisories that have no fixed version on the required release lines (the list Ibexa's own CI uses), so Composer's insecure-version blocking does not stop the install"
+                description: "Apply the known-advisory ignore list Ibexa's own CI uses before composer install. Off by default: Exponential Platform installs with Composer's default security blocking (se7enxweb/rest moved to an api-platform/core release without advisories). Turn it on only for a line that still requires an affected release"
                 required: false
                 type: boolean
-                default: true
+                default: false
             node-version:
                 required: false
                 type: string
@@ -372,10 +372,9 @@ jobs:
               env:
                   PHP_VERSION: ${{ inputs.php-version }}
               run: |
-                  # Composer 2.9+ refuses versions with a security advisory. Some advisories have no
-                  # fixed version on the release line the platform requires (e.g. api-platform/core 4.1
-                  # for ibexa/rest 5.0); this applies the same allow-list Ibexa's CI applies, to this
-                  # test project only.
+                  # Composer 2.9+ refuses versions with a security advisory. Only a caller that asks
+                  # for it (composer-audit-ignore: true) gets the allow-list Ibexa's CI applies, to this
+                  # test project only; by default the install runs with the default security blocking.
                   script=$(mktemp)
                   curl -fsSL https://raw.githubusercontent.com/ibexa/ci-scripts/main/bin/_common/configure_composer_audit_ignores.sh --output "$script"
                   bash "$script" "$PHP_VERSION"
