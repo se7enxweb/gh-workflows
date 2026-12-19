@@ -256,6 +256,12 @@ jobs:
                       # constraints on the line and the Flex recipe slot both match it.
                       case "${GITHUB_BASE_REF:-$GITHUB_REF_NAME}" in
                           [0-9]*.x) branch="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}-dev" ;;
+                          [0-9]*.[0-9]*) case "$name" in
+                              # A numeric line branch such as 6.0 installs as 6.0.x-dev; the metapackage
+                              # and its skeleton must get that version so the Flex recipe slot matches.
+                              se7enxweb/exponential-platform-dxp|se7enxweb/exponential-platform-dxp-skeleton) branch="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}.x-dev" ;;
+                              *) branch="dev-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" ;;
+                          esac ;;
                           *) branch="dev-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" ;;
                       esac
                   fi
