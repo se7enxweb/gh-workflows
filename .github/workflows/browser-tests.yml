@@ -225,6 +225,12 @@ jobs:
                     if [ -n "$SETUP" ]; then echo "- Ibexa docker setup named by the caller (not used here): \`${SETUP}\`"; fi
                   } >> "$GITHUB_STEP_SUMMARY"
 
+            - name: Version of the checkout
+              id: checkout-version
+              uses: se7enxweb/gh-workflows/actions/checkout-version@main
+              with:
+                  composer-json: package/composer.json
+
             - name: Work out what to install
               id: plan
               env:
@@ -248,23 +254,9 @@ jobs:
                       name="$PACKAGE_NAME"
                   fi
                   type=$(jq -r '.type // "library"' package/composer.json)
-                  branch=$(jq -r '(.extra["branch-alias"] // {}) | keys[0] // empty' package/composer.json)
+                  # Branch alias key, else N.x-dev / N.M.x-dev on a numeric line branch, else dev-<head branch>.
+                  branch="${{ steps.checkout-version.outputs.version }}"
                   alias=$(jq -r '(.extra["branch-alias"] // {}) | to_entries[0].value // empty' package/composer.json)
-                  if [ -z "$branch" ]; then
-                      # A line branch named like 5.x or 6.x is installed by Composer as 5.x-dev or
-                      # 6.x-dev without a branch alias; give the checkout that version, so that
-                      # constraints on the line and the Flex recipe slot both match it.
-                      case "${GITHUB_BASE_REF:-$GITHUB_REF_NAME}" in
-                          [0-9]*.x) branch="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}-dev" ;;
-                          [0-9]*.[0-9]*) case "$name" in
-                              # A numeric line branch such as 6.0 installs as 6.0.x-dev; the metapackage
-                              # and its skeleton must get that version so the Flex recipe slot matches.
-                              se7enxweb/exponential-platform-dxp|se7enxweb/exponential-platform-dxp-skeleton) branch="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}.x-dev" ;;
-                              *) branch="dev-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" ;;
-                          esac ;;
-                          *) branch="dev-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" ;;
-                      esac
-                  fi
                   # kind: a Symfony project (skeleton) is installed itself, anything
                   # else is put into a project created from the skeleton.
                   if [ "$type" = "project" ] && jq -e ".extra.symfony" package/composer.json >/dev/null; then

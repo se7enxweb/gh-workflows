@@ -1,0 +1,31 @@
+name: "Version of a checked-out package"
+author: '7x'
+description: >-
+    Works out the Composer version a checked-out package is given in a test
+    project: its branch alias when it has one, else the version Composer gives
+    a numeric line branch (6.x -> 6.x-dev, 6.0 -> 6.0.x-dev), else
+    dev-<head branch>.
+
+inputs:
+    composer-json:
+        description: 'Path to the package composer.json'
+        required: false
+        default: 'composer.json'
+
+outputs:
+    version:
+        description: 'The version'
+        value: ${{ steps.version.outputs.version }}
+
+runs:
+    using: "composite"
+    steps:
+        - id: version
+          shell: bash
+          env:
+              COMPOSER_JSON: ${{ inputs.composer-json }}
+          run: |
+              BRANCH_ALIAS=$(jq -r '(.extra["branch-alias"] // {}) | keys[0] // empty' "$COMPOSER_JSON") \
+              LINE="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}" \
+              HEAD_BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" \
+              bash "$GITHUB_ACTION_PATH/checkout-version.bash" | sed 's/^/version=/' >> "$GITHUB_OUTPUT"
