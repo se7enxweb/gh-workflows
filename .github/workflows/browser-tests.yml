@@ -3,7 +3,8 @@ name: Browser tests (Exponential Platform)
 # Exponential Platform (se7enxweb) browser tests.
 #
 # Builds a real Exponential Platform DXP project with the package under test
-# in it, installs it on SQLite with the clean demo data, builds the admin
+# in it, installs it on SQLite (input database: mysql or postgresql for a
+# database server) with the clean demo data, builds the admin
 # assets, serves it with PHP's built-in server and drives it with Chromium
 # (Playwright): the front page must render, and the admin must accept the
 # administrator login.
@@ -73,7 +74,7 @@ on:
                 type: boolean
                 default: true
             database:
-                description: "sqlite (default; Exponential Platform supports it) or mysql (MySQL 8.4 in a container)"
+                description: "sqlite (default; Exponential Platform supports it), mysql (MySQL 8.4 in a container) or postgresql (PostgreSQL 17 in a container)"
                 required: false
                 type: string
                 default: "sqlite"
@@ -326,7 +327,7 @@ jobs:
               with:
                   php-version: ${{ inputs.php-version }}
                   coverage: none
-                  extensions: gd, intl, xsl, pdo_sqlite, sqlite3, curl, mbstring, zip, sodium
+                  extensions: gd, intl, xsl, pdo_sqlite, sqlite3, pdo_mysql, pdo_pgsql, pgsql, curl, mbstring, zip, sodium
                   ini-values: memory_limit=-1
                   tools: composer:v2
 
@@ -406,6 +407,17 @@ jobs:
                       sleep 2
                   done
 
+            - name: Start PostgreSQL
+              if: inputs.database == 'postgresql'
+              run: |
+                  docker run -d --name exponential-db -p 5432:5432 -e POSTGRES_USER=exponential \
+                      -e POSTGRES_PASSWORD=exponential -e POSTGRES_DB=exponential postgres:17
+                  for i in $(seq 1 60); do
+                      docker exec exponential-db psql -h127.0.0.1 -Uexponential -c 'SELECT 1' exponential >/dev/null 2>&1 && break
+                      sleep 2
+                  done
+                  docker exec exponential-db psql -h127.0.0.1 -Uexponential -tc 'SELECT version()' exponential
+
             - name: Configure the environment
               working-directory: project
               env:
@@ -413,6 +425,8 @@ jobs:
               run: |
                   if [ "$DATABASE" = mysql ]; then
                       url='mysql://root:root@127.0.0.1:3306/exponential?serverVersion=8.4&charset=utf8mb4'
+                  elif [ "$DATABASE" = postgresql ]; then
+                      url='postgresql://exponential:exponential@127.0.0.1:5432/exponential?serverVersion=17&charset=utf8'
                   else
                       url='sqlite:///%kernel.project_dir%/var/data_%kernel.environment%.db'
                   fi
