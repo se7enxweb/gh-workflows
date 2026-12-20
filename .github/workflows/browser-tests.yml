@@ -486,11 +486,13 @@ jobs:
                               echo "copyFiles: ${copied} file(s) in public/build/images"
                           fi
                           echo "Site build output:"; ls public/build | head -n 20
-                      elif jq -e '.scripts["build:dev"]' package.json >/dev/null; then
+                      elif jq -e '.scripts["build:prod"] // .scripts["build:dev"]' package.json >/dev/null; then
                           # Projects of the Netgen media-site layout (Platform Legacy 3.x, Nexus) have no
-                          # "build" script: their site build is build:dev, and on the 3.3 line the admin
-                          # build is "ez" (webpack.config.ez.js). Their CI runs the same commands.
-                          yarn build:dev
+                          # "build" script: their site build is build:prod / build:dev, and on the 3.3 line
+                          # the admin build is "ez" (webpack.config.ez.js). These tests run the project with
+                          # APP_ENV=prod, which reads the production build (public/assets/app/build), so
+                          # build:prod is used when the project has it.
+                          if jq -e '.scripts["build:prod"]' package.json >/dev/null; then yarn build:prod; else yarn build:dev; fi
                           if jq -e '.scripts.ez' package.json >/dev/null; then yarn ez; fi
                       fi
                   fi
