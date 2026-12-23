@@ -8,6 +8,9 @@ on:
 
 jobs:
     nightly:
+        # Dispatches backend CI in ibexa/* repositories with the upstream automation app;
+        # neither the app nor those repositories are reachable from a fork.
+        if: github.repository_owner == 'ibexa'
         runs-on: ubuntu-latest
         strategy:
             fail-fast: false
