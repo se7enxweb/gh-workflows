@@ -439,10 +439,24 @@ jobs:
                       echo "SEARCH_ENGINE=legacy"
                   } > .env.local
 
+            - name: Fill the Flex recipe cache
+              working-directory: project
+              # Flex falls back to this copy when raw.githubusercontent.com does not answer.
+              run: |
+                  bash "$GITHUB_WORKSPACE/.gh-workflows/actions/exponential-browser-tests/fill-flex-cache.bash" \
+                      composer.json "$(composer config --global --absolute cache-repo-dir)/flex"
+
             - name: Composer install
               working-directory: project
               run: |
-                  composer install --no-progress
+                  set -o pipefail
+                  composer install --no-progress 2>&1 | tee "$RUNNER_TEMP/composer-install.log"
+                  # Flex only warns about a recipe it could not get and applies a generated one without
+                  # configuration files (no config/packages/doctrine.yaml: the database settings are ignored).
+                  if grep -F 'Failed to download recipe' "$RUNNER_TEMP/composer-install.log"; then
+                      echo "::error::Recipes are missing, so the project is incomplete and cannot be tested."
+                      exit 1
+                  fi
                   if [ "${{ needs.plan.outputs.kind }}" = package ]; then composer show "${{ needs.plan.outputs.name }}"; else composer show --self | head -n 12; fi
                   [ -f .env ] && cat .env.local >> .env || cp .env.local .env
 
