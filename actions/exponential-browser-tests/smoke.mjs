@@ -84,7 +84,7 @@ if (!loggedIn) failures.push(`no admin login form found at ${adminPaths.join(', 
 
 const state = await page.context().storageState(); const inside = page.url();
 for (const [w, scale] of [[1440, 1], [960, 2]]) {
-    for (const [name, url, signedIn] of [['sign-in', `${base}/login`, false], ['admin', inside, true], ['content', `${base}/view/content/52/full/1/2`, true]]) {
+    for (const [name, url, signedIn] of [['sign-in', `${base}/admin/login`, false], ['admin', inside, true], ['content', `${base}/admin/view/content/52/full/1/2`, true]]) {
         const context = await browser.newContext({ viewport: { width: w, height: 900 }, deviceScaleFactor: scale, ...(signedIn ? { storageState: state } : {}) });
         const p = await context.newPage(); const missing = [], errors = [];
         p.on('response', (r) => { if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`); }); p.on('pageerror', (e) => errors.push(String(e)));
