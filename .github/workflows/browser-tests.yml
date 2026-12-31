@@ -318,7 +318,7 @@ jobs:
             - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
               with:
                   repository: se7enxweb/gh-workflows
-                  ref: main
+                  ref: product-name-look
                   path: .gh-workflows
                   sparse-checkout: actions/exponential-browser-tests
 
@@ -459,6 +459,18 @@ jobs:
                   fi
                   if [ "${{ needs.plan.outputs.kind }}" = package ]; then composer show "${{ needs.plan.outputs.name }}"; else composer show --self | head -n 12; fi
                   [ -f .env ] && cat .env.local >> .env || cp .env.local .env
+
+            - name: Take over the changed names
+              working-directory: project
+              run: |
+                  for x in "admin-ui admin-ui" "i18n i18n" "system-info system-info" "rest rest" "graphql graphql" "core exponential-platform-dxp-core"; do set -- $x
+                      d=vendor/se7enxweb/$2; [ -d "$d" ] || { echo "NOT INSTALLED $2"; ls vendor/se7enxweb | grep -i "$1" || true; continue; }
+                      git clone -q --depth 1 --branch product-name-6.x "https://github.com/se7enxweb/$1.git" "/tmp/n-$1"
+                      if [ "$1" = core ]; then \cp -r /tmp/n-core/src/bundle/RepositoryInstaller/Migration/sql/. $d/src/bundle/RepositoryInstaller/Migration/sql/; \cp /tmp/n-core/src/bundle/Core/Resources/views/pagelayout.html.twig $d/src/bundle/Core/Resources/views/
+                      else rsync -a --delete --exclude .git --exclude vendor --exclude node_modules "/tmp/n-$1/" "$d/"; fi
+                      echo "taken: $1"
+                  done
+                  php /usr/local/bin/composer dump-autoload || composer dump-autoload; php bin/console cache:clear; php bin/console assets:install public
 
             - name: Install the database
               working-directory: project

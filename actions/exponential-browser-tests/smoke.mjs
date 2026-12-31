@@ -82,6 +82,22 @@ for (const [i, path] of adminPaths.entries()) {
 }
 if (!loggedIn) failures.push(`no admin login form found at ${adminPaths.join(', ')}`);
 
+const state = await page.context().storageState(); const inside = page.url();
+for (const [w, scale] of [[1440, 1], [960, 2]]) {
+    for (const [name, url, signedIn] of [['sign-in', `${base}/login`, false], ['admin', inside, true], ['content', `${base}/view/content/52/full/1/2`, true]]) {
+        const context = await browser.newContext({ viewport: { width: w, height: 900 }, deviceScaleFactor: scale, ...(signedIn ? { storageState: state } : {}) });
+        const p = await context.newPage(); const missing = [], errors = [];
+        p.on('response', (r) => { if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`); }); p.on('pageerror', (e) => errors.push(String(e)));
+        const r = await p.goto(url, { waitUntil: 'load' }); await p.waitForTimeout(2500);
+        await p.screenshot({ path: `${out}/look-${name}-${w}x${scale}.png` });
+        const facts = await p.evaluate(() => ({ title: document.title, wide: document.documentElement.scrollWidth - innerWidth, old: (document.documentElement.outerHTML.match(/cohesivo|app.?switcher/gi) || []).length,
+            logos: [...document.querySelectorAll('img[class*=logo],img[class*=brand]')].map((i) => `${i.alt} ${i.naturalWidth}x${i.naturalHeight} shown ${Math.round(i.getBoundingClientRect().width)}x${Math.round(i.getBoundingClientRect().height)} at ${Math.round(i.getBoundingClientRect().x)}`),
+            links: [...document.querySelectorAll('.ibexa-login__panel-footer a')].map((x) => x.href), generator: document.querySelector('meta[name=generator]')?.content }));
+        console.log(`LOOK ${name} ${w}x${scale} HTTP ${r.status()} ${JSON.stringify(facts)} missing ${JSON.stringify(missing)} errors ${JSON.stringify(errors)}`);
+        await context.close();
+    }
+}
+{ const r = await page.request.get(`${base}/`); const t = await r.text(); console.log(`LOOK front generator ${(t.match(/<meta name="generator"[^>]*>/) || ['none'])[0]} title ${(t.match(/<title>[^<]*/) || ['none'])[0]} header ${r.headers()['x-powered-by']}`); }
 await browser.close();
 if (consoleErrors.length) console.log(`JavaScript errors (reported, not fatal):\n  ${consoleErrors.join('\n  ')}`);
 if (failures.length) {
