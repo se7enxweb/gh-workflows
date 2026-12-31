@@ -43,6 +43,8 @@ let loggedIn = false;
 for (const [i, path] of adminPaths.entries()) {
     const { status } = await visit(`${base}${path}`, `02-admin-${i}`);
     const userField = page.locator('input[name="_username"], input#username').first();
+    // A path that does not exist may answer 404, but never with a server error.
+    if (status >= 500) failures.push(`${path} answered HTTP ${status}`);
     if (status >= 500 || (await userField.count()) === 0) {
         console.log(`  no login form at ${path}`);
         continue;
@@ -54,13 +56,14 @@ for (const [i, path] of adminPaths.entries()) {
     await passwordField.click();
     await passwordField.pressSequentially(password, { delay: 20 });
     const button = page.locator('form button[type="submit"], form input[type="submit"]').first();
+    let answer;
     try {
         await button.waitFor({ state: 'visible', timeout: 5000 });
         await page.waitForFunction((el) => !el.disabled, await button.elementHandle(), { timeout: 10000 });
-        await Promise.all([page.waitForNavigation({ timeout: 60000 }), button.click()]);
+        [answer] = await Promise.all([page.waitForNavigation({ timeout: 60000 }), button.click()]);
     } catch (e) {
         console.log(`  login button not usable (${String(e).split('\n')[0]}); submitting the form directly`);
-        await Promise.all([
+        [answer] = await Promise.all([
             page.waitForNavigation({ timeout: 60000 }),
             passwordField.evaluate((el) => el.form.submit()),
         ]);
@@ -69,8 +72,10 @@ for (const [i, path] of adminPaths.entries()) {
     await page.screenshot({ path: `${out}/03-after-login.png`, fullPage: true });
     const url = page.url();
     const text = await page.content();
-    console.log(`after login: ${url}, title "${await page.title()}"`);
+    const answered = answer ? answer.status() : 0;
+    console.log(`after login: ${url} -> HTTP ${answered}, title "${await page.title()}"`);
     if (/\/login(\b|$)/.test(new URL(url).pathname)) failures.push(`still on the login page after signing in (${url})`);
+    if (answered >= 500) failures.push(`the page after signing in answered HTTP ${answered}`);
     if (errorPattern.test(text)) failures.push('the page after signing in is an error page');
     loggedIn = true;
     break;
