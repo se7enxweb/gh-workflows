@@ -318,7 +318,7 @@ jobs:
             - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
               with:
                   repository: se7enxweb/gh-workflows
-                  ref: main
+                  ref: recipe-branch-check
                   path: .gh-workflows
                   sparse-checkout: actions/exponential-browser-tests
 
@@ -380,6 +380,7 @@ jobs:
                       # A released skeleton ships a lock file for the released package; resolve anew.
                       rm -f composer.lock
                   fi
+                  if [ "${{ inputs.php-version }}" = "8.4" ]; then sed -i "s#sevenx-recipes/master/#sevenx-recipes/information-collection-routes/#" composer.json; fi
                   cat composer.json
 
             - name: Composer advisory ignore list
@@ -515,7 +516,7 @@ jobs:
               working-directory: project
               run: |
                   php bin/console cache:clear
-                  nohup php -S 127.0.0.1:8000 -t public "$GITHUB_WORKSPACE/.gh-workflows/actions/exponential-browser-tests/router.php" > var/php-server.log 2>&1 &
+                  nohup php -d log_errors=1 -S 127.0.0.1:8000 -t public "$GITHUB_WORKSPACE/.gh-workflows/actions/exponential-browser-tests/router.php" > var/php-server.log 2>&1 &
                   for i in $(seq 1 60); do
                       curl -s -o /dev/null http://127.0.0.1:8000/ && break
                       sleep 2
@@ -540,6 +541,7 @@ jobs:
                   if [ -d project ]; then
                       tail -n 100 project/var/php-server.log 2>/dev/null || true
                       tail -n 200 project/var/log/*.log 2>/dev/null || true
+                      tail -n 100 project/ezpublish_legacy/var/log/error.log project/ezpublish_legacy/var/*/log/error.log 2>/dev/null || true
                   fi
 
             - name: Upload screenshots and logs
@@ -551,6 +553,8 @@ jobs:
                       screenshots
                       project/var/log
                       project/var/php-server.log
+                      project/ezpublish_legacy/var/log
+                      project/ezpublish_legacy/var/*/log
                   if-no-files-found: ignore
 
             - name: Notify Slack
