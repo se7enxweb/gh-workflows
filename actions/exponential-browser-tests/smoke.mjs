@@ -43,6 +43,8 @@ let loggedIn = false;
 for (const [i, path] of adminPaths.entries()) {
     const { status } = await visit(`${base}${path}`, `02-admin-${i}`);
     const userField = page.locator('input[name="_username"], input#username').first();
+    // A path that does not exist may answer 404, but never with a server error.
+    if (status >= 500) failures.push(`${path} answered HTTP ${status}`);
     if (status >= 500 || (await userField.count()) === 0) {
         console.log(`  no login form at ${path}`);
         continue;
