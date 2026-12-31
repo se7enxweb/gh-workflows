@@ -318,7 +318,7 @@ jobs:
             - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
               with:
                   repository: se7enxweb/gh-workflows
-                  ref: main
+                  ref: bridge-routes-check
                   path: .gh-workflows
                   sparse-checkout: actions/exponential-browser-tests
 
@@ -511,11 +511,17 @@ jobs:
                       fi
                   fi
 
+            - name: Import the routes of the Legacy Bridge
+              if: inputs.php-version == '8.4'
+              working-directory: project
+              run: |
+                  printf "ezpublish_legacy:\n    resource: '@EzPublishLegacyBundle/Resources/config/routing.yml'\n" > config/routes/ezpublish_legacy.yaml
+
             - name: Warm up and start the web server
               working-directory: project
               run: |
                   php bin/console cache:clear
-                  nohup php -S 127.0.0.1:8000 -t public "$GITHUB_WORKSPACE/.gh-workflows/actions/exponential-browser-tests/router.php" > var/php-server.log 2>&1 &
+                  nohup php -d log_errors=1 -S 127.0.0.1:8000 -t public "$GITHUB_WORKSPACE/.gh-workflows/actions/exponential-browser-tests/router.php" > var/php-server.log 2>&1 &
                   for i in $(seq 1 60); do
                       curl -s -o /dev/null http://127.0.0.1:8000/ && break
                       sleep 2
@@ -534,12 +540,22 @@ jobs:
               run: |
                   node smoke.mjs http://127.0.0.1:8000 "${{ inputs.admin-paths }}" "${{ inputs.admin-user }}" "${{ inputs.admin-password }}" "$GITHUB_WORKSPACE/screenshots"
 
+            - name: Answers of the addresses of Exponential
+              if: always()
+              working-directory: project
+              run: |
+                  php bin/console debug:router 2>/dev/null | grep -iE "legacy|ezpublishSetup" || echo "no route of the bridge"
+                  for p in /api/ezp/v1/content/node/2 /api/ezp/v1/ /content/treemenu/2/1/1/1 /user/login /user/logout /ezsetup /layout/set/print/content/view/full/2 /admin/user/login; do
+                      echo "ANSWER $p $(curl -s -o /tmp/a -w '%{http_code} %{content_type}' "http://127.0.0.1:8000$p") $(head -c 160 /tmp/a | tr '\n' ' ')"
+                  done
+
             - name: Logs on failure
               if: failure()
               run: |
                   if [ -d project ]; then
                       tail -n 100 project/var/php-server.log 2>/dev/null || true
                       tail -n 200 project/var/log/*.log 2>/dev/null || true
+                      tail -n 100 project/ezpublish_legacy/var/log/error.log project/ezpublish_legacy/var/*/log/error.log 2>/dev/null || true
                   fi
 
             - name: Upload screenshots and logs
@@ -551,6 +567,8 @@ jobs:
                       screenshots
                       project/var/log
                       project/var/php-server.log
+                      project/ezpublish_legacy/var/log
+                      project/ezpublish_legacy/var/*/log
                   if-no-files-found: ignore
 
             - name: Notify Slack
