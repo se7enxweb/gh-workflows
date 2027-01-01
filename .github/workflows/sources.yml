@@ -3,8 +3,7 @@ name: Sources of packages
 # Searches published packages for code that converts requests. Nothing is installed or run.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read
