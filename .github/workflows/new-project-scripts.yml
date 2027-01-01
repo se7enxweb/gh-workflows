@@ -3,8 +3,7 @@ name: New project with scripts
 # Creates new projects of the 2.5 line with Composer's own scripts, with and without the two variables of the asset build.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read
