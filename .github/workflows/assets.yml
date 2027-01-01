@@ -3,8 +3,7 @@ name: Assets
 # Builds the assets of the 2.5 line before and after a correction, then asks the pages.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read

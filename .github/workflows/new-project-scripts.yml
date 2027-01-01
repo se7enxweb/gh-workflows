@@ -1,0 +1,44 @@
+name: New project with scripts
+
+# Creates new projects of the 2.5 line with Composer's own scripts, with and without the two variables of the asset build.
+
+on:
+    push:
+        branches: ['composer-answers']
+
+permissions:
+    contents: read
+
+jobs:
+    create:
+        name: ${{ matrix.line }}, variables ${{ matrix.export }}
+        runs-on: ubuntu-22.04
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                line: ['1.0', '2.5']
+                export: ['no', 'yes']
+        env:
+            SYMFONY_ENV: prod
+            SYMFONY_DEBUG: '0'
+            COMPOSER_NO_INTERACTION: '1'
+            COMPOSER_MEMORY_LIMIT: '-1'
+            COMPOSER_NO_AUDIT: 0
+            DATABASE_DRIVER: pdo_sqlite
+            DATABASE_CHARSET: utf8
+            DATABASE_VERSION: '3.37'
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.2'
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, fileinfo, sodium, pdo_mysql, mysqli, pdo_sqlite, sqlite3
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ matrix.line == '1.0' && '20' || '22' }}
+            - run: corepack enable || npm install -g yarn@1
+            - run: bash .github/new-project-scripts.sh ${{ matrix.line }} ${{ matrix.export }}
