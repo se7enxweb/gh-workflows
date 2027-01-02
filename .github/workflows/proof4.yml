@@ -3,14 +3,13 @@ name: New project, from the command to the sign-in
 # Creates projects from the candidate branches like a customer, installs the demo, signs in and checks the mails.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read
 
 jobs:
-    create:
+    first:
         name: ${{ matrix.line }} ${{ matrix.env }} ${{ matrix.redis }}, PHP ${{ matrix.php }}
         runs-on: ubuntu-22.04
         timeout-minutes: 60
@@ -18,9 +17,41 @@ jobs:
             fail-fast: false
             matrix:
                 line: ['1.0.0.20', '2.5.0.16']
+                env: ['dev']
+                php: ['8.3']
+                redis: ['', 'extension-only', 'with-redis']
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, fileinfo, sodium, pdo_mysql, mysqli, pdo_sqlite, sqlite3${{ matrix.redis && ', redis' || ', :redis' }}
+                  ini-values: memory_limit=-1, date.timezone=UTC${{ (matrix.php == '8.1' || matrix.php == '8.2') && ', opcache.jit=function' || '' }}
+                  tools: composer:v2
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ startsWith(matrix.line, '1.0') && '20' || '22' }}
+            - run: corepack enable || npm install -g yarn@1
+            - if: matrix.redis == 'with-redis'
+              run: docker run -d --name redis -p 6379:6379 redis:7
+            - run: bash .github/proof4.sh ${{ matrix.line == '1.0.0.19' && '1.0.0.19' || matrix.line == '2.5.0.15' && 'v2.5.0.15' || format('dev-release-{0}', matrix.line) }} ${{ matrix.env }} ${{ startsWith(matrix.line, '1.0') && 'exponential-cjw' || 'cjw-exponential-media' }} ${{ matrix.redis == 'with-redis' && 'with-redis' || '' }}
+
+    create:
+        name: ${{ matrix.line }} ${{ matrix.env }} ${{ matrix.redis }}, PHP ${{ matrix.php }}
+        runs-on: ubuntu-22.04
+        timeout-minutes: 60
+        needs: first
+        strategy:
+            fail-fast: false
+            matrix:
+                line: ['1.0.0.20', '2.5.0.16']
                 env: ['dev', 'prod']
                 php: ['8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
                 redis: ['']
+                exclude:
+                    - { line: '1.0.0.20', env: dev, php: '8.3', redis: '' }
+                    - { line: '2.5.0.16', env: dev, php: '8.3', redis: '' }
         steps:
             - uses: actions/checkout@v4
             - uses: shivammathur/setup-php@v2
