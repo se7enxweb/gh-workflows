@@ -12,11 +12,12 @@ if ($argv[1] === 'pick') {
         foreach ($hits as $h) {
             $l = $h->valueObject; $o = $r->getContentService()->loadContent($l->contentInfo->id); $t = $r->getContentTypeService()->loadContentType($l->contentInfo->contentTypeId);
             try { $u = $r->getURLAliasService()->reverseLookup($l, null, true)->path; } catch (Throwable $e) { if (!$bad++) { fwrite(STDERR, get_class($e).' '.$e->getMessage()."\n"); } continue; }
+            $w = explode('/', trim($u, '/')); // a site can start below the root: every tail of the address
             foreach ($t->getFieldDefinitions() as $d) {
                 if (in_array($d->fieldTypeIdentifier, ['ezstring', 'eztext'], true) && !preg_match('/[\n\t&<>"\']/', $v = trim((string) $o->getFieldValue($d->identifier))) && strlen($v) > 8) {
-                    $line = implode("\t", [$o->id, $l->id, $u, $d->identifier, $t->identifier, $l->contentInfo->mainLanguageCode, $v])."\n";
+                    for ($i = 0; $i < count($w); ++$i) { $line = implode("\t", [$o->id, $l->id, '/'.implode('/', array_slice($w, $i)), $d->identifier, $t->identifier, $l->contentInfo->mainLanguageCode, $v])."\n";
                     // a field that makes the name also makes the address: only when there is no other
-                    if (strpos($t->nameSchema.$t->urlAliasSchema, '<'.$d->identifier) === false && !preg_match('/[<|]'.preg_quote($d->identifier).'[>|]/', $t->nameSchema.$t->urlAliasSchema)) { $first[] = $line; } else { $later[] = $line; }
+                    if (strpos($t->nameSchema.$t->urlAliasSchema, '<'.$d->identifier) === false && !preg_match('/[<|]'.preg_quote($d->identifier).'[>|]/', $t->nameSchema.$t->urlAliasSchema)) { $first[] = $line; } else { $later[] = $line; } }
                 }
             }
         }

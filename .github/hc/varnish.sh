@@ -19,6 +19,7 @@ docker exec varnish varnishlog -g request -q 'ReqMethod ne "GET" and ReqMethod n
 # ---- the project, steps of the guide
 export SYMFONY_ENV=prod SYMFONY_DEBUG=0 SYMFONY_SECRET=$(openssl rand -hex 32) DATABASE_DRIVER=pdo_sqlite DATABASE_CHARSET=utf8 DATABASE_VERSION=3.37
 cp app/config/parameters.yml.dist app/config/parameters.yml
+sudo apt-get install -y nginx-light > /dev/null 2>&1; FPM=$(command -v php-fpm8.3) || { sudo apt-get install -y php8.3-fpm > /dev/null 2>&1; FPM=$(command -v php-fpm8.3); }; sudo systemctl stop nginx php8.3-fpm 2>/dev/null; command -v nginx; echo "$FPM"
 which convert || sudo apt-get install -y imagemagick > /dev/null 2>&1
 must $C cache:clear; must $C assets:install web --symlink --relative; must $C ezpublish:legacy:assets_install --symlink --relative; must $C ezpublish:legacybundles:install_extensions --relative
 must $C ngsite:symlink:project; must $C ngsite:symlink:legacy; must $C ezpublish:legacy:script bin/php/ezpgenerateautoloads.php
@@ -27,13 +28,24 @@ if [ ! -L ezpublish_legacy/var/site/storage ]; then [ -d ezpublish_legacy/var/si
 [ -e web/bundles/app ] || ln -s ../../src/AppBundle/Resources/public web/bundles/app
 must $C ezplatform:install "$TYPE"; must $C bazinga:js-translation:dump web/assets --merge-domains; must yarn install --non-interactive --network-timeout 600000; must yarn build:prod
 export SYMFONY_HTTP_CACHE=0 SYMFONY_TRUSTED_PROXIES=127.0.0.1 HTTPCACHE_PURGE_TYPE=varnish HTTPCACHE_PURGE_SERVER=http://127.0.0.1:6081 PHP_CLI_SERVER_WORKERS=4
-server(){ [ -n "${SP:-}" ] && { kill $SP; sleep 2; }; must $C cache:clear; $C cache:pool:clear cache.global_clearer > /dev/null 2>&1; php -S 127.0.0.1:8080 -t web web/app.php > "$O/server.log" 2>&1 & SP=$!; for i in $(seq 1 60); do curl -s -o /dev/null -m 200 http://127.0.0.1:8080/ && break; sleep 2; done; }
+conf(){ R=$O/srv; mkdir -p "$R"
+  printf '[global]\nerror_log=%s/fpm.log\ndaemonize=no\n[www]\nlisten=%s/fpm.sock\npm=static\npm.max_children=4\nclear_env=no\ncatch_workers_output=yes\nphp_admin_value[memory_limit]=1G\nphp_admin_value[max_execution_time]=240\n' "$R" "$R" > "$R/fpm.conf"
+  cat > "$R/nginx.conf" <<N
+daemon off; pid $R/nginx.pid; error_log $R/nginx.log; events {}
+http { include /etc/nginx/mime.types; access_log $R/access.log; client_body_temp_path $R/b; proxy_temp_path $R/p; fastcgi_temp_path $R/f; uwsgi_temp_path $R/u; scgi_temp_path $R/s; large_client_header_buffers 8 64k;
+server { listen 127.0.0.1:8080; root $PWD/web; location / { try_files \$uri /app.php\$is_args\$args; }
+location = /app.php { include /etc/nginx/fastcgi_params; fastcgi_param SCRIPT_FILENAME \$document_root/app.php; fastcgi_pass unix:$R/fpm.sock; fastcgi_read_timeout 240; fastcgi_buffer_size 128k; fastcgi_buffers 16 128k; } } }
+N
+}
+server(){ conf; [ -n "${SP:-}" ] && { kill $SP $NP; wait $SP $NP 2>/dev/null; }; must $C cache:clear; $C cache:pool:clear cache.global_clearer > /dev/null 2>&1
+  "$FPM" -y "$R/fpm.conf" > "$R/fpm.out" 2>&1 & SP=$!; nginx -c "$R/nginx.conf" > "$R/nginx.out" 2>&1 & NP=$!; sleep 3; kill -0 $SP && kill -0 $NP || { say "server FAILED"; tail -5 "$R"/*.out "$R"/*.log; exit 1; }
+  say "the web server itself: $(curl -s -L -m 240 -o "$O/d" -w '%{http_code}' -H 'Host: www.example.com' http://127.0.0.1:8080/)"; }
 get(){ curl -s -L -m 200 --connect-to www.example.com:80:127.0.0.1:6081 -D "$O/h" -o "$O/p" -w '%{http_code}' "$W$1"; }
 h(){ grep -i "^$1:" "$O/h" | tail -1 | tr -d '\r' | cut -d' ' -f2-; }
 fill(){ get "$U" > "$O/c"; sleep 3; get "$U" > "$O/c"; [ "$(cat "$O/c")" = 200 ] && [ "$(h X-Cache)" = HIT ]; }
 pick(){ php "$H/helper.php" pick > "$O/list" 2> "$O/e"; say "$(wc -l < "$O/list") texts to choose from"; grep -v Deprecated "$O/e" | tail -8 | cut -c1-400; [ -s "$O/list" ] || return 1; k=0
-  while IFS=$'\t' read -r id loc u f t lang text; do U=$u; get "$U" > "$O/c"; grep -qF "$text" "$O/p" || continue; k=$((k+1)); [ $k -gt 15 ] && break; fill || { echo "   $u ($t, $f): $(cat "$O/c") $(h X-Cache) $(h Cache-Control)"; continue; }; ID=$id F=$f LANG_=$lang; say "page $u (class $t, field $f): 200, comes from Varnish"; return 0; done < "$O/list"
-  say "no page comes from Varnish"; get / ; cat "$O/h"; return 1; }
+  while IFS=$'\t' read -r id loc u f t lang text; do U=$u; get "$U" > "$O/c"; [ "$(cat "$O/c")" = 200 ] || { echo "$(cat "$O/c") $u" >> "$O/codes"; continue; }; grep -qF "$text" "$O/p" || continue; k=$((k+1)); [ $k -gt 15 ] && break; fill || { echo "   $u ($t, $f): $(cat "$O/c") $(h X-Cache) $(h Cache-Control)"; continue; }; ID=$id F=$f LANG_=$lang; say "page $u (class $t, field $f): 200, comes from Varnish"; return 0; done < "$O/list"
+  say "no page comes from Varnish"; cut -c1-3 "$O/codes" | sort | uniq -c; head -3 "$O/codes"; get / ; head -30 "$O/h"; grep -E "CRITICAL|ERROR" var/logs/prod.log | cut -c1-500 | sort | uniq -c | sort -rn | head; tail -5 "$O"/srv/*.log; return 1; }
 sent(){ sleep 2; grep -cE 'ReqMethod +PURGE' "$O/purges"; }
 new(){ # was the page fetched from the web server again after the time $1? A soft purge gives the first visitor the old page.
   get "$U" > /dev/null; sleep 4; get "$U" > /dev/null; a=$(h Age); [ "$(( $(date +%s) - ${a:-0} ))" -ge "$1" ] && echo NEW || echo old; }
