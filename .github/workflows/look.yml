@@ -3,8 +3,7 @@ name: What the pages contain
 # Creates projects from the candidate branches like a customer, installs the demo, signs in and checks the mails.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read
