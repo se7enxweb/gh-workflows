@@ -3,8 +3,7 @@ name: Token package line
 # Asks Composer whether new projects install with its security check on. Nothing is installed.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read
