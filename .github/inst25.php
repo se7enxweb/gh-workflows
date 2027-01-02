@@ -41,6 +41,9 @@ class CjwExponentialMediaInstaller extends NetgenSiteInstaller
 
     private string $environment = 'dev';
 
+    /** @var string[] */
+    private array $missingNames = [];
+
     public function setProjectDir(string $projectDir): void
     {
         $this->projectDir = rtrim($projectDir, '/');
@@ -115,12 +118,22 @@ class CjwExponentialMediaInstaller extends NetgenSiteInstaller
             ));
         }
 
-        $missing = $this->missingInTables();
-        if ($missing !== []) {
-            throw new \RuntimeException("After the update the database still lacks, compared with the installed legacy kernel:\n" . implode("\n", $missing));
-        }
+        $this->missingNames = $this->missingInTables();
+        $this->output->writeln(sprintf('<info>%d steps applied</info>', $summary['applied'] ?? 0));
+    }
 
-        $this->output->writeln(sprintf('<info>%d steps applied, nothing is missing</info>', $summary['applied'] ?? 0));
+    public function importBinaries(): void
+    {
+        parent::importBinaries();
+
+        // the last step of an installer: a fault in the kernel, which the person installing cannot correct
+        if ($this->missingNames !== []) {
+            $this->output->writeln(array_merge(
+                ['<comment>WARNING: no upgrade step of the installed legacy kernel adds these names of its schema, so parts of the administration may not work:</comment>'],
+                array_map(static function (string $name): string { return '  ' . $name; }, $this->missingNames),
+                ['<comment>The installation goes on. Please report this to https://github.com/se7enxweb/exponential/issues</comment>']
+            ));
+        }
     }
 
     /**
