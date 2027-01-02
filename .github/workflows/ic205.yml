@@ -114,6 +114,6 @@ jobs:
           (new Symfony\Component\Dotenv\Dotenv())->bootEnv(__DIR__ . '/.env');
           PHP
           php vendor/phpunit/phpunit/phpunit --no-configuration --no-coverage --colors=never --bootstrap load.php --test-suffix Test.php ../bundle/tests/lib | tee "$RUNNER_TEMP/tests.txt"
-          grep -qE '^OK \((2[2-9]|[3-9][0-9]) tests' "$RUNNER_TEMP/tests.txt"
+          grep -qE '^OK \((2[4-9]|[3-9][0-9]) tests' "$RUNNER_TEMP/tests.txt"
           php vendor/phpunit/phpunit/phpunit --no-configuration --no-coverage --colors=never --bootstrap load.php --test-suffix Test.php ../bundle/tests/Project | tee "$RUNNER_TEMP/services.txt"
           grep -qE '^OK \(([7-9]|[0-9]{2,}) tests' "$RUNNER_TEMP/services.txt"
