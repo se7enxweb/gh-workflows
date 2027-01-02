@@ -1,0 +1,38 @@
+name: Tests of a package in a project
+
+on:
+    push:
+        branches: ['composer-answers']
+        paths: ['.github/workflows/pkg.yml']
+
+permissions:
+    contents: read
+
+jobs:
+    tests:
+        name: package tests ${{ matrix.b }}, PHP ${{ matrix.php }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { b: 1.9.x, php: '7.4', project: '~2.5.0', fake: 1.9.9999 }
+                    - { b: 1.9.x, php: '8.3', project: '~2.5.0', fake: 1.9.9999 }
+                    - { b: 1.9.x, php: '8.5', project: '~2.5.0', fake: 1.9.9999 }
+                    - { b: 2.x, php: '8.0', project: '~3.3.0', fake: 2.0.9999 }
+                    - { b: 2.x, php: '8.5', project: '~3.3.0', fake: 2.0.9999 }
+        steps:
+            - uses: actions/checkout@v6
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  extensions: gd, curl, intl, xsl, mbstring, zip, pdo_sqlite
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+                  coverage: none
+            # setup-php switches it off for its own tools
+            - name: Keep the security check of Composer on
+              run: echo COMPOSER_NO_AUDIT=0 >> "$GITHUB_ENV"
+            - run: bash .github/xslp/pkg.sh ${{ matrix.b }} '${{ matrix.project }}' ${{ matrix.fake }}
+# trial 1
