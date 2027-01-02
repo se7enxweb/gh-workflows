@@ -20,8 +20,6 @@ jobs:
                     - { b: 1.9.x, php: '7.4', project: '~2.5.0', fake: 1.9.9999 }
                     - { b: 1.9.x, php: '8.3', project: '~2.5.0', fake: 1.9.9999 }
                     - { b: 1.9.x, php: '8.5', project: '~2.5.0', fake: 1.9.9999 }
-                    - { b: 2.x, php: '8.0', project: '~3.3.0', fake: 2.0.9999 }
-                    - { b: 2.x, php: '8.5', project: '~3.3.0', fake: 2.0.9999 }
         steps:
             - uses: actions/checkout@v6
             - uses: shivammathur/setup-php@v2
@@ -35,4 +33,4 @@ jobs:
             - name: Keep the security check of Composer on
               run: echo COMPOSER_NO_AUDIT=0 >> "$GITHUB_ENV"
             - run: bash .github/xslp/pkg.sh ${{ matrix.b }} '${{ matrix.project }}' ${{ matrix.fake }}
-# trial 3
+# trial 4

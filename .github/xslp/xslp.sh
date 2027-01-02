@@ -33,11 +33,13 @@ http { include /etc/nginx/mime.types; access_log $r/access.log; client_body_temp
 server { listen 127.0.0.1:8080; root $PWD/$web; location / { try_files \$uri /${front#*/}\$is_args\$args; }
 location = /${front#*/} { include /etc/nginx/fastcgi_params; fastcgi_param SCRIPT_FILENAME \$document_root/${front#*/}; fastcgi_pass unix:$r/fpm.sock; fastcgi_read_timeout 240; fastcgi_buffer_size 128k; fastcgi_buffers 16 128k; } } }
 N
-    "$FPM" -y $r/fpm.conf > $r/fpm.out 2>&1 & fp=$!; nginx -c $r/nginx.conf > $r/nginx.out 2>&1 & np=$!; sleep 3
+    \rm -f "$r/fpm.sock"
+    case $FPM in *cgi*) PHP_FCGI_CHILDREN=3 PHP_FCGI_MAX_REQUESTS=100000 "$FPM" -b "$r/fpm.sock" > $r/fpm.out 2>&1 & fp=$! ;; *) "$FPM" -y $r/fpm.conf > $r/fpm.out 2>&1 & fp=$! ;; esac
+    nginx -c $r/nginx.conf > $r/nginx.out 2>&1 & np=$!; sleep 3
     kill -0 $fp && kill -0 $np || { say "server FAILED"; tail -5 $r/*.out $r/*.log; exit 1; }
 }
 stop() { kill $fp $np; wait $fp $np 2>/dev/null; }
-FPM=$(command -v php-fpm8.3) || { say "no PHP-FPM"; exit 1; }
+FPM=$(command -v php-fpm8.3 || command -v php-fpm || command -v php-cgi8.3 || command -v php-cgi) || { say "no PHP-FPM"; exit 1; }; say "server: nginx with ${FPM##*/}"
 open_pages() { # state
     local n=$1 p k u code; log | wc -l > "$here/before"
     serve
