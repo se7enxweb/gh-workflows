@@ -1,10 +1,9 @@
-name: Mails of the kernel, published versions
+name: Mails of the kernel
 
 # Creates projects from the candidate branches like a customer, installs the demo, signs in and checks the mails.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read
@@ -17,7 +16,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                line: ['2.5.0.15', '1.0.0.19']
+                line: ['2.5.0.16', '1.0.0.20']
                 env: ['prod']
                 php: ['8.3']
                 redis: ['']

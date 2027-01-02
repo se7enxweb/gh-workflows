@@ -1,7 +1,8 @@
 name: Sign-in listener of the administration
 
 on:
-    workflow_dispatch:
+    push:
+        branches: ['composer-answers']
 
 permissions:
     contents: read
@@ -15,9 +16,8 @@ jobs:
             fail-fast: false
             matrix:
                 v:
-                    - { n: '2.x', php: '8.3', p: 'se7enxweb/exponential-platform-nexus:v2.5.0.15', f: 'SL-2.x.php' }
-                    - { n: '2.x', php: '8.1', p: 'se7enxweb/exponential-platform-nexus:v2.5.0.15', f: 'SL-2.x.php' }
-                    - { n: '3.x', php: '8.3', p: 'se7enxweb/exponential-platform-nexus:v1.1.0.22', f: 'SL-3.x.php' }
+                    - { n: '3.x', php: '8.0', p: 'se7enxweb/exponential-platform-nexus:v1.1.0.22', f: 'SL-3.x.php' }
+                    - { n: '3.x', php: '8.4', p: 'se7enxweb/exponential-platform-nexus:v1.1.0.22', f: 'SL-3.x.php' }
         steps:
             - uses: actions/checkout@v4
             - uses: shivammathur/setup-php@v2
