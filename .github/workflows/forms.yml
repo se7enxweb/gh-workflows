@@ -3,8 +3,7 @@ name: Mails of the forms
 # Creates projects from the candidate branches like a customer, installs the demo, signs in and checks the mails.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read
@@ -21,7 +20,7 @@ jobs:
                 env: ['prod']
                 php: ['8.3']
                 redis: ['']
-                db: ['sqlite']
+                db: ['sqlite', 'mysql', 'postgresql']
         steps:
             - uses: actions/checkout@v4
             - uses: shivammathur/setup-php@v2
