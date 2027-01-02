@@ -1,0 +1,59 @@
+name: Administration of a new project
+
+# Creates projects from the candidate branches like a customer, installs the demo, signs in and checks the mails.
+
+on:
+    push:
+        branches: ['composer-answers']
+        paths: ['.github/workflows/dbhead.yml']
+
+permissions:
+    contents: read
+
+jobs:
+    first:
+        name: database ${{ matrix.kind }} ${{ matrix.line }} ${{ matrix.db }}, PHP ${{ matrix.php }}
+        runs-on: ubuntu-22.04
+        timeout-minutes: 90
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { kind: head, line: '2.5.0.16', db: sqlite, env: prod, php: '8.3', redis: '', sha: 826d7fd6cf8e8307f1e1fd0a5d8fcb86583c117b }
+                    - { kind: head, line: '2.5.0.16', db: mysql, env: prod, php: '8.3', redis: '', sha: 826d7fd6cf8e8307f1e1fd0a5d8fcb86583c117b }
+                    - { kind: head, line: '2.5.0.16', db: mariadb, env: prod, php: '8.3', redis: '', sha: 826d7fd6cf8e8307f1e1fd0a5d8fcb86583c117b }
+                    - { kind: head, line: '2.5.0.16', db: postgresql, env: prod, php: '8.3', redis: '', sha: 826d7fd6cf8e8307f1e1fd0a5d8fcb86583c117b }
+                    - { kind: head, line: '1.0.0.20', db: sqlite, env: prod, php: '8.3', redis: '', sha: d14ce57ae1fe07542e8ddea9358472cddd331ffd }
+                    - { kind: head, line: '1.0.0.20', db: mysql, env: prod, php: '8.3', redis: '', sha: d14ce57ae1fe07542e8ddea9358472cddd331ffd }
+                    - { kind: head, line: '1.0.0.20', db: mariadb, env: prod, php: '8.3', redis: '', sha: d14ce57ae1fe07542e8ddea9358472cddd331ffd }
+                    - { kind: head, line: '1.0.0.20', db: postgresql, env: prod, php: '8.3', redis: '', sha: d14ce57ae1fe07542e8ddea9358472cddd331ffd }
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, fileinfo, sodium, pdo_mysql, mysqli, pdo_sqlite, sqlite3, pdo_pgsql, pgsql${{ matrix.redis && ', redis' || ', :redis' }}
+                  ini-values: memory_limit=-1, date.timezone=UTC${{ (matrix.php == '8.1' || matrix.php == '8.2') && ', opcache.jit=function' || '' }}
+                  tools: composer:v2
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ startsWith(matrix.line, '1.0') && '20' || '22' }}
+            - run: corepack enable || npm install -g yarn@1
+            - if: matrix.redis == 'with-redis'
+              run: docker run -d --name redis -p 6379:6379 redis:7
+            - if: matrix.db == 'mysql'
+              run: |
+                  docker run -d --name mysql -p 3307:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=nexus -e MYSQL_USER=nexus -e MYSQL_PASSWORD=nexus mysql:8.0 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_520_ci
+                  for i in $(seq 1 60); do docker exec mysql mysql -h127.0.0.1 -unexus -pnexus nexus -e 'select 1' > /dev/null 2>&1 && break; sleep 2; done
+            - if: matrix.db == 'mariadb'
+              run: |
+                  docker run -d --name mysql -p 3307:3306 -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=nexus -e MARIADB_USER=nexus -e MARIADB_PASSWORD=nexus mariadb:10.11 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_520_ci
+                  for i in $(seq 1 60); do docker exec mysql mariadb -h127.0.0.1 -unexus -pnexus nexus -e 'select 1' > /dev/null 2>&1 && break; sleep 2; done
+            - if: matrix.db == 'postgresql'
+              run: |
+                  docker run -d --name postgresql -p 5433:5432 -e POSTGRES_USER=nexus -e POSTGRES_PASSWORD=nexus -e POSTGRES_DB=nexus postgres:17
+                  for i in $(seq 1 60); do docker exec postgresql psql -U nexus -c 'select 1' nexus > /dev/null 2>&1 && break; sleep 2; done
+            - env: { HEADSHA: "${{ matrix.sha }}" }
+              run: bash .github/db3.sh ${{ matrix.line == '1.0.0.19' && '1.0.0.19' || matrix.line == '2.5.0.15' && 'v2.5.0.15' || format('dev-release-{0}', matrix.line) }} ${{ matrix.env }} ${{ startsWith(matrix.line, '1.0') && 'exponential-cjw' || 'cjw-exponential-media' }} '' ${{ matrix.db }} ${{ matrix.kind }}
+
