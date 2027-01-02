@@ -5,14 +5,15 @@ say "memory_limit $(php -r 'echo ini_get("memory_limit");'), COMPOSER_NO_AUDIT=$
 R=https://github.com/se7enxweb/exponential-platform-nexus.git
 git clone -q -b 1.1.0.x --depth 1 $R lock && cd lock || exit 1
 \cp composer.lock ../before.lock
+export COMPOSER_MEMORY_LIMIT=-1 # only for making the lock file
+composer install --no-scripts --no-interaction --no-progress > ../lock.txt 2>&1 || { say "install from the lock FAILED"; tail -20 ../lock.txt; exit 1; }
 python3 - <<'EOF'
 p="composer.json"; s=open(p).read()
-for a,b in (('"se7enxweb/site-bundle": "~2.1.5.5"','"se7enxweb/site-bundle": "~2.1.5.7"'),('"se7enxweb/information-collection-bundle": "^2.0.4"','"se7enxweb/information-collection-bundle": "^2.0.5"')):
+for a,b in (('"se7enxweb/site-bundle": "~2.1.5.5"','"se7enxweb/site-bundle": "~2.1.5.7"'),('"se7enxweb/information-collection-bundle": "^2.0.4"','"se7enxweb/information-collection-bundle": "^2.0.5"'),('"se7enxweb/exponential-platform-custom-tags-bundle": "^3.0@dev"','"se7enxweb/exponential-platform-custom-tags-bundle": "^3.0.1"')):
     assert s.count(a)==1,a; s=s.replace(a,b)
 open(p,"w").write(s)
 EOF
-composer install --no-scripts --no-interaction --no-progress > ../lock.txt 2>&1 || { say "install from the lock FAILED"; tail -20 ../lock.txt; exit 1; }
-P="information-collection-bundle site-bundle bcwebsitestatistics exponential-velocity eztags tagsbundle ezplatform-kernel doctrine-dbal-schema graphql-php flysystem"
+P="information-collection-bundle site-bundle bcwebsitestatistics exponential-velocity eztags tagsbundle ezplatform-kernel doctrine-dbal-schema graphql-php flysystem exponential-platform-custom-tags-bundle"
 composer update $(for p in $P; do echo se7enxweb/$p; done) --no-scripts --no-interaction --no-progress > ../lock.txt 2>&1 || { say "update FAILED"; tail -40 ../lock.txt; exit 1; }
 say "changed in the project by the update: $(git status --porcelain | tr '\n' ' ')"
 python3 - ../before.lock composer.lock <<'EOF' | sed "s/^/@@@ $v|/"
@@ -33,6 +34,7 @@ import json,sys
 for n,l in json.load(sys.stdin)['advisories'].items():
     for a in (l.values() if isinstance(l,dict) else l): print('exception needed',n,a['advisoryId'])") | sed "s/^/@@@ $v|/"
 [ "$v" = 8.3 ] && { echo "LOCK-BEGIN"; gzip -9c composer.lock | base64 -w 3000; echo "LOCK-END"; }
+unset COMPOSER_MEMORY_LIMIT
 cd "$here"
 # --- the README
 python3 - lock/README.md > steps.txt <<'EOF'
