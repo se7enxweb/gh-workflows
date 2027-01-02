@@ -28,11 +28,10 @@ if [ "$DB" != sqlite ]; then
     step "settings for $DB, cache:clear" c php bin/console cache:clear || exit 1
 fi
 q() { case $DB in sqlite) sqlite3 -separator ' ' "var/data_$env.db" "$1" ;; mysql) docker exec mysql mysql -N -unexus -pnexus nexus -e "$1" 2>/dev/null ;; *) docker exec postgresql psql -At -F' ' -U nexus -c "$1" nexus ;; esac; }
-# the corrected demo data of the separate package, not released yet (only MySQL reads it in 2.5)
-if [ -d vendor/se7enxweb/cjw-exponential-media-site-data ]; then curl -fsSL -o vendor/se7enxweb/cjw-exponential-media-site-data/cjw-exponential-media/data.sql https://raw.githubusercontent.com/se7enxweb/cjw-exponential-media-site-data/a081f21d7374c725247d14bd49116985a5a3229f/cjw-exponential-media/data.sql && say "corrected demo data of the package copied"; fi
 step "ezplatform:install $type" c php bin/console ezplatform:install "$type" || exit 1
 F="contentobject_id in (196,1390) and data_type_string in ('ezemail','ezstring','eztext')"
 say "$DB: form fields with an address $(q "select count(*) from ezcontentobject_attribute where $F and data_text like '%@%'"), of them not you@example.com $(q "select count(*) from ezcontentobject_attribute where $F and data_text like '%@%' and (data_text<>'you@example.com' or sort_key_string<>'you@example.com')")"
+U="$(q "select count(*) from ezuser where email<>'' and email not like '%example.%'")"; say "$DB: accounts $(q "select count(*) from ezuser"), without an example address $U"; [ "$U" = 0 ] || fail=1
 [ "$(q "select count(*) from ezcontentobject_attribute where $F and data_text like '%@%' and (data_text<>'you@example.com' or sort_key_string<>'you@example.com')")" = 0 ] || fail=1
 step "yarn install" c yarn install --non-interactive; step "site theme" c yarn "build:$env"
 [ -e web/bundles/app ] || ln -s ../../src/AppBundle/Resources/public web/bundles/app
@@ -46,6 +45,7 @@ run() { CASE=$1 want=$2; c php bin/console cache:clear > ../step.txt 2>&1 || say
     t python3 "$here/.github/post.py"; c php bin/console swiftmailer:spool:send > ../step.txt 2>&1; sleep 2
     got=$(sort "$here/rcpt.txt" | uniq -c | awk '{$1=$1;print}' | tr '\n' ';'); logs=$(( $(cat var/logs/*.log 2>/dev/null | grep -c 'no value for field recipient') - l0 ))
     say "$DB: $CASE: entries stored $(( $(q "select count(*) from ezinfocollection") - before )), recipients: ${got:-none}, Cc or Bcc lines $(sed '/^\r*$/q' "$here/rcpt.txt.mail" 2>/dev/null | grep -ciE '^b?cc:'), lines in the log $logs"
+    python3 "$here/.github/body.py" "$here/rcpt.txt.mail" > ../b.txt 2>&1 || fail=1; while read -r l; do say "$DB: $CASE: $l"; done < ../b.txt
     [ "$got" = "$want" ] || { say "$DB: $CASE: FAILED, expected ${want:-none}"; fail=1; }; }
 run "as shipped" "2 you@example.com;"
 say "$DB: entries per form: $(q "select contentobject_id,count(*) from ezinfocollection group by contentobject_id" | tr '\n' ';')"

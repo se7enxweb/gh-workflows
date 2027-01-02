@@ -1,5 +1,5 @@
 # Sends every form of the two demo pages like a visitor. Prints statuses only.
-import html,http.cookiejar,re,sys,urllib.error,urllib.parse,urllib.request
+import hashlib,html,http.cookiejar,re,sys,urllib.error,urllib.parse,urllib.request
 B="http://127.0.0.1:8080"; at=lambda t,a: html.unescape(m.group(1)) if (m:=re.search(r'\b%s="([^"]*)"'%a,t)) else ""; bad=0
 for p in("/kontaktformular","/showcase/form-test"):
     o=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -20,5 +20,5 @@ for p in("/kontaktformular","/showcase/form-test"):
             elif y=="email" or "mail" in n.lower(): d[n]="visitor@example.com"
             elif t.startswith("<select"): v=re.findall(r'<option[^>]*value="([^"]+)"',f[f.index(t):].split("</select>")[0]); d[n]=v[0] if v else ""
             else: d[n]="12345" if re.search("phone|number|tel",n,re.I) else "Trial"
-        a=at(re.match(r"<form[^>]*>",f).group(0),"action"); s2,_,_=go(urllib.parse.urljoin(u,a) if a else u,d,"ajax" in a); print("LOOK form on",p,"sent, answer",s2)
+        a=at(re.match(r"<form[^>]*>",f).group(0),"action"); s2,_,b2=go(urllib.parse.urljoin(u,a) if a else u,d,"ajax" in a); print("LOOK form on",p,"sent, answer",s2,"text",hashlib.sha1(re.sub(r"<[^>]*>|[0-9a-f]{8,}|\d+|\s+"," ",re.sub(r"(?s)<script.*?</script>|\"_?token.*?,","",b2)).encode()).hexdigest()[:8],"length",len(b2))
 sys.exit(bad)
