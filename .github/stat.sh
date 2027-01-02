@@ -19,7 +19,7 @@ look() { # <label>
     grep -rhiE "bc_ga_urchin" $L/var/log $L/var/*/log var/log 2>/dev/null | sort | uniq -c | sort -rn | head -3 | cut -c1-260; find $L/var/log $L/var/*/log -name '*.log' -exec truncate -s0 {} + 2>/dev/null; kill $p; sleep 1
 }
 v=$(grep -oE '"Version" => "[^"]*|.Version. => .[^,]*' $X/ezinfo.php | head -1 | tr -dc '0-9.'); look "as shipped"
-for w in v1.0.5 v1.0.6; do
+for w in v1.0.5 v1.0.6 v1.0.17 v1.0.19 v1.0.20; do
     curl -sSL "https://codeload.github.com/se7enxweb/bcwebsitestatistics/tar.gz/refs/tags/$w" | tar xz -C "$here"; d="$here/bcwebsitestatistics-${w#v}"; [ -d "$d" ] || { echo "@@@ $w|no files"; exit 1; }
     \cp -rf "$d/." $X/; c php bin/console ezpublish:legacy:script bin/php/ezpgenerateautoloads.php -e > /dev/null 2>&1; v=$w; look "as on the sites"
     f=$L/settings/override/bcwebsitestatistics.ini.append.php; [ -e $f ] && echo "@@@ $w|an override file exists already"
