@@ -47,12 +47,25 @@ run() { CASE=$1 want=$2; c php bin/console cache:clear > ../step.txt 2>&1 || say
     say "$DB: $CASE: entries stored $(( $(q "select count(*) from ezinfocollection") - before )), recipients: ${got:-none}, Cc or Bcc lines $(sed '/^\r*$/q' "$here/rcpt.txt.mail" 2>/dev/null | grep -ciE '^b?cc:'), lines in the log $logs"
     python3 "$here/.github/body.py" "$here/rcpt.txt.mail" > ../b.txt 2>&1 || fail=1; while read -r l; do say "$DB: $CASE: $l"; done < ../b.txt
     [ "$got" = "$want" ] || { say "$DB: $CASE: FAILED, expected ${want:-none}"; fail=1; }; }
-run "as shipped" "2 you@example.com;"
+W="contentobject_id in (196,1390) and contentclassattribute_id in (646,1386)"; S="contentobject_id=196 and contentclassattribute_id=643"
+say "$DB: empty subjects of the second form: $(q "select count(*) from ezcontentobject_attribute where $S and data_text=''")"
+# the candidate's log handler, sent along until it is in the candidate itself
+\cp -f "$here/.github/config_prod.yml" app/config/config_prod.yml
+# 1. the bundle as published, the subject filled in the demo data
+q "update ezcontentobject_attribute set data_text='Form test',sort_key_string='form test' where $S"; run "published bundle, subject in the data" "2 you@example.com;"
+# 2. the corrected bundle and an empty subject
+q "update ezcontentobject_attribute set data_text='',sort_key_string='' where $S"
+d=$(dirname "$(find vendor -path '*bundle/Action/EmailAction.php' | head -1)")/..; say "bundle: ${d%%/bundle/*}"
+for f in Action/EmailAction Factory/EmailDataFactory Factory/AutoResponderDataFactory; do curl -fsSL -o "$d/$f.php" "https://raw.githubusercontent.com/se7enxweb/NetgenInformationCollectionBundle/f8b675c0636c18accfc2ad4524850627347fa381/bundle/$f.php" || { say "download FAILED"; fail=1; }; done
+run "corrected bundle, empty subject" "2 you@example.com;"; say "$DB: subjects: $(python3 -c "
+import email,email.policy,re,sys
+for p in re.split(r'(?m)^(?=Message-ID:)',open(sys.argv[1],errors='replace').read())[1:]: print(email.message_from_string(p,policy=email.policy.default)['subject'],end='; ')" "$here/rcpt.txt.mail" 2>&1 | tail -1 | cut -c1-200)"
 say "$DB: entries per form: $(q "select contentobject_id,count(*) from ezinfocollection group by contentobject_id" | tr '\n' ';')"
-W="contentobject_id in (196,1390) and contentclassattribute_id in (646,1386)"
 q "update ezcontentobject_attribute set data_text='own@example.com',sort_key_string='own@example.com' where $W"; run "recipient of its own in the form" "2 own@example.com;"
 q "update ezcontentobject_attribute set data_text='',sort_key_string='' where $W"; run "no recipient in the form" "2 setting@example.com;"
-sed -i "s/env(COLLECTED_INFO_RECIPIENT): .*/env(COLLECTED_INFO_RECIPIENT): ''/" app/config/parameters.yml; run "no recipient anywhere, bundle as published" ""
-f=vendor/se7enxweb/information-collection-bundle/bundle/Action/EmailAction.php; [ -f $f ] || f=$(find vendor -path '*bundle/Action/EmailAction.php' | head -1)
-curl -fsSL -o $f https://raw.githubusercontent.com/se7enxweb/NetgenInformationCollectionBundle/8ca9e885b2a79ca5817b3d490562397f197d0517/bundle/Action/EmailAction.php; run "no recipient anywhere, bundle corrected" ""; grep -q 'answer 5' ../t.txt && { say "error page FAILED"; fail=1; }; [ "$logs" -ge 2 ] || { say "no line in the log FAILED"; fail=1; }
+sed -i "s/env(COLLECTED_INFO_RECIPIENT): .*/env(COLLECTED_INFO_RECIPIENT): ''/" app/config/parameters.yml; run "no recipient anywhere" ""; grep -q 'answer 5' ../t.txt && { say "error page FAILED"; fail=1; }; [ "$logs" = 2 ] || { say "log lines $logs, expected 2 FAILED"; fail=1; }
+E=var/logs/${env}_errors.log; say "$DB: lines in ${E##*/}: $(sed -E 's/^\[[^]]*\] //;s/[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+/(address)/g' $E 2>/dev/null | cut -c1-170 | sort | uniq -c | tr -s ' ' | tr '\n' '|')"
+z() { for f in $E var/logs/$env.log; do echo -n "${f##*/} $(cat $f 2>/dev/null | wc -c) bytes; "; done; }
+say "$DB: log before 50 unknown addresses: $(z)"; for k in $(seq 1 50); do curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/no-such-address-$k; done | sort | uniq -c > ../n.txt; say "$DB: answers$(tr -s ' ' < ../n.txt | tr '\n' ';')"; say "$DB: log after 50 unknown addresses: $(z)"
+b=$(cat $E 2>/dev/null | wc -c); curl -s -o /dev/null http://127.0.0.1:8080/no-such-address-x; [ "$(cat $E | wc -c)" = "$b" ] || { say "errors log grew FAILED"; fail=1; }
 [ $fail = 0 ] && say "$DB: ALL OK" || { say "$DB: NOT OK"; tail -40 ../server.log | cut -c1-300; cat var/logs/*.log | grep -E 'CRITICAL|ERROR' | tail -6 | cut -c1-400; }; exit $fail
