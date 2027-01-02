@@ -7,6 +7,8 @@ namespace AppBundle\Installer;
 use Doctrine\DBAL\Connection;
 use EzSystems\DoctrineSchema\API\Builder\SchemaBuilder;
 use EzSystems\PlatformInstallerBundle\Installer\CoreInstaller;
+use Symfony\Component\Process\PhpExecutableFinder;
+use Symfony\Component\Process\Process;
 
 /**
  * Provides the `exponential-cjw` install type.
@@ -41,10 +43,14 @@ class ExponentialCjwInstaller extends CoreInstaller
     /** @var string */
     private $projectDir;
 
-    public function __construct(Connection $db, SchemaBuilder $schemaBuilder, string $projectDir)
+    /** @var string */
+    private $environment;
+
+    public function __construct(Connection $db, SchemaBuilder $schemaBuilder, string $projectDir, string $environment)
     {
         parent::__construct($db, $schemaBuilder);
         $this->projectDir = $projectDir;
+        $this->environment = $environment;
     }
 
     /**
@@ -100,60 +106,81 @@ class ExponentialCjwInstaller extends CoreInstaller
     }
 
     /**
-     * Brings the tables of the demo to the version of the installed legacy kernel, with the kernel's own update files.
+     * Brings the tables of the demo to the version of the installed legacy kernel, with the kernel's own upgrade command.
      *
-     * The demo has the tables of Exponential 6.0.0. The files follow one another (6.0.0 to 6.0.15, 6.0.15 to ...), so a
-     * newer kernel brings what it needs itself. This runs for a new database only; an existing one is updated with the
-     * kernel's upgrade commands.
+     * The command compares the database with the schema of the kernel, adds what is missing, looks again after every
+     * step and does nothing when nothing is missing. So it also fits a second run and a demo that has the tables already.
      */
     private function updateTablesToInstalledKernel(): void
     {
-        $directory = $this->projectDir . '/ezpublish_legacy/update/database/' . $this->db->getDatabasePlatform()->getName();
-        $version = '6.0.0';
-        while ($files = glob($directory . '/6.*/dbupdate-' . $version . '-*.sql')) {
-            $file = end($files);
-            $version = substr(basename($file, '.sql'), strlen('dbupdate-' . $version . '-'));
+        $script = 'bin/php/upgradedatabase.php';
+        if (!is_file($this->projectDir . '/ezpublish_legacy/' . $script)) {
+            $this->output->writeln('<comment>The installed legacy kernel has no ' . $script . ', the tables stay as the demo has them</comment>');
 
-            $queries = $this->splitUpdateFile((string) file_get_contents($file));
-            $this->output->writeln(sprintf('<info>Executing %d queries from <comment>%s</comment></info>', count($queries), $file));
-            foreach ($queries as $query) {
-                $this->db->exec($query);
-            }
+            return;
         }
+
+        $this->output->writeln('<info>Updating the tables to the installed legacy kernel with <comment>' . $script . '</comment></info>');
+        // the database is new: there is nothing to save first, and the other stages of an upgrade do not concern it
+        $process = new Process([
+            (new PhpExecutableFinder())->find(false) ?: 'php', '-d', 'memory_limit=-1', $this->projectDir . '/bin/console', 'ezpublish:legacy:script',
+            '--env=' . $this->environment, $script, '--apply', '--force-order', '--no-caption', '--force-no-caption', '--format=json',
+        ], $this->projectDir, null, null, 3600.0);
+        $process->run();
+
+        $output = $process->getOutput();
+        $report = json_decode((string) substr($output, (int) strpos($output, '{')), true);
+        $summary = is_array($report) ? ($report['summary'] ?? []) : [];
+        $open = ($summary['pending'] ?? 1) + ($summary['failed'] ?? 1) + ($summary['unknown'] ?? 1);
+        if (!$process->isSuccessful() || $open > 0) {
+            $messages = is_array($report) ? array_merge($report['errors'] ?? [], $report['warnings'] ?? []) : [trim($output . "\n" . $process->getErrorOutput())];
+            throw new \RuntimeException(sprintf(
+                "The tables could not be updated to the installed legacy kernel (%s ended with %d):\n%s",
+                $script,
+                $process->getExitCode(),
+                implode("\n", $messages)
+            ));
+        }
+
+        $missing = $this->missingInTables();
+        if ($missing !== []) {
+            throw new \RuntimeException("After the update the database still lacks, compared with the installed legacy kernel:\n" . implode("\n", $missing));
+        }
+
+        $this->output->writeln(sprintf('<info>%d steps applied, nothing is missing</info>', $summary['applied'] ?? 0));
     }
 
     /**
-     * The statements of an update file. A statement ends with a semicolon at the end of a line, but not inside the
-     * $$ ... $$ of a PostgreSQL block.
+     * The tables and columns of the kernel's schema (share/db_schema.dba) that the database does not have.
      *
      * @return string[]
      */
-    private function splitUpdateFile(string $sql): array
+    private function missingInTables(): array
     {
-        $queries = [];
-        $query = '';
-        $inBlock = false;
-        foreach (preg_split('/\R/', $sql) ?: [] as $line) {
-            if (!$inBlock && preg_match('/^\s*(--.*)?$/', $line)) {
+        $schema = [];
+        include $this->projectDir . '/ezpublish_legacy/share/db_schema.dba';
+        unset($schema['_info']);
+
+        $missing = [];
+        $manager = $this->db->getSchemaManager();
+        $tables = array_map('strtolower', $manager->listTableNames());
+        foreach ($schema as $table => $definition) {
+            if (!in_array($table, $tables, true)) {
+                $missing[] = 'table ' . $table;
                 continue;
             }
 
-            $query .= $line . "\n";
-            if (substr_count($line, '$$') % 2 === 1) {
-                $inBlock = !$inBlock;
+            $columns = [];
+            foreach ($manager->listTableColumns($table) as $column) {
+                $columns[] = strtolower($column->getName());
             }
 
-            if (!$inBlock && substr(rtrim($line), -1) === ';') {
-                $queries[] = trim($query);
-                $query = '';
+            foreach (array_diff(array_keys($definition['fields']), $columns) as $column) {
+                $missing[] = 'column ' . $table . '.' . $column;
             }
         }
 
-        if (trim($query) !== '') {
-            $queries[] = trim($query);
-        }
-
-        return $queries;
+        return $missing;
     }
 
     /**

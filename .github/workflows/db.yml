@@ -13,7 +13,7 @@ jobs:
     first:
         name: database ${{ matrix.kind }} ${{ matrix.line }} ${{ matrix.db }}, PHP ${{ matrix.php }}
         runs-on: ubuntu-22.04
-        timeout-minutes: 60
+        timeout-minutes: 90
         strategy:
             fail-fast: false
             matrix:
@@ -59,5 +59,5 @@ jobs:
               run: |
                   docker run -d --name postgresql -p 5433:5432 -e POSTGRES_USER=nexus -e POSTGRES_PASSWORD=nexus -e POSTGRES_DB=nexus postgres:17
                   for i in $(seq 1 60); do docker exec postgresql psql -U nexus -c 'select 1' nexus > /dev/null 2>&1 && break; sleep 2; done
-            - run: bash .github/db.sh ${{ matrix.line == '1.0.0.19' && '1.0.0.19' || matrix.line == '2.5.0.15' && 'v2.5.0.15' || format('dev-release-{0}', matrix.line) }} ${{ matrix.env }} ${{ startsWith(matrix.line, '1.0') && 'exponential-cjw' || 'cjw-exponential-media' }} '' ${{ matrix.db }} ${{ matrix.kind }}
+            - run: bash .github/db2.sh ${{ matrix.line == '1.0.0.19' && '1.0.0.19' || matrix.line == '2.5.0.15' && 'v2.5.0.15' || format('dev-release-{0}', matrix.line) }} ${{ matrix.env }} ${{ startsWith(matrix.line, '1.0') && 'exponential-cjw' || 'cjw-exponential-media' }} '' ${{ matrix.db }} ${{ matrix.kind }}
 
