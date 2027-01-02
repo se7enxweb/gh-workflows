@@ -38,10 +38,17 @@ f=vendor/se7enxweb/admin-ui-bundle/bundle/EventListener/SecurityListener.php
 t() { local rc; "$@" > ../t.txt 2>&1; rc=$?; while read -r l; do say "${l#LOOK }"; done < ../t.txt; [ $rc = 0 ] || fail=1; }
 \cp -f "$here/.github/SL-2.x.php" "$f"; step "cache:clear with the correction" c php bin/console cache:clear
 for e in dev prod; do SE=$e; say "as shipped, $e: transport $(c php bin/console debug:container --parameter=swiftmailer.mailer.default.transport.name --format=json 2>/dev/null | tr -d '\n ')"; done
-c php bin/console swiftmailer:email:send --from=me@example.com --to=you@example.com --subject=Trial --body=Trial > /dev/null 2>&1; c php bin/console swiftmailer:spool:send > /dev/null 2>&1; sleep 2; say "as shipped, $env: mails that leave: $(wc -l < "$here/rcpt.txt")"
-sed -i 's/^    disable_delivery: true/    disable_delivery: false/' app/config/config.yml; sudo rm -f "$here/rcpt.txt.mail"; sudo truncate -s0 "$here/rcpt.txt"
+waiting() { ls var/logs/mail 2>/dev/null | grep -c message; }
+c php bin/console swiftmailer:email:send --from=me@example.com --to=old@example.com --subject=Old --body=Old > /dev/null 2>&1; say "as shipped, $env: mails stored while delivery is off: $(waiting)"
+step "step 1 of the note: spool sent with delivery off" c php bin/console swiftmailer:spool:send; sleep 2; say "then stored: $(waiting), mails that left: $(wc -l < "$here/rcpt.txt")"; [ "$(waiting)" = 0 ] && [ "$(wc -l < "$here/rcpt.txt")" = 0 ] || fail=1
+sudo rm -f "$here/rcpt.txt.mail"; sudo truncate -s0 "$here/rcpt.txt"
+# exactly the steps of the release note, with the mail server of this machine
+grep -q '^parameters:' app/config/parameters.yml || { say "no parameters: line"; exit 1; }
+sed -i "/^parameters:/a\\    env(COLLECTED_INFO_SENDER): 'sender@example.com'\n    env(COLLECTED_INFO_RECIPIENT): 'forms@example.com'\n    env(MAILER_HOST): '127.0.0.1'" app/config/parameters.yml
+sed -i "s/^    disable_delivery: true/    disable_delivery: false\n    sender_address: 'sender@example.com'/" app/config/config.yml
+say "lines of the note: $(grep -cE "COLLECTED_INFO_(SENDER|RECIPIENT)|MAILER_HOST" app/config/parameters.yml) of 3 and $(grep -cE "^    (disable_delivery: false|sender_address: )" app/config/config.yml) of 2"
 SE=dev; say "delivery on, dev: transport $(c php bin/console debug:container --parameter=swiftmailer.mailer.default.transport.name --format=json 2>/dev/null | tr -d '\n '), preset addresses: $(c php bin/console debug:container --parameter=swiftmailer.mailer.default.delivery_addresses --format=json 2>/dev/null | grep -c @)"; SE=$env
 step "delivery switched on, cache:clear" c php bin/console cache:clear
-t python3 "$here/.github/reset2.py" ask "$here/rcpt.txt.mail"; step "spool sent" c php bin/console swiftmailer:spool:send; sleep 2; say "mails: $(wc -l < "$here/rcpt.txt")"
+t python3 "$here/.github/reset2.py" ask "$here/rcpt.txt.mail"; say "mails before the spool is sent: $(wc -l < "$here/rcpt.txt"), waiting in var/logs/mail: $(waiting)"; step "spool sent" c php bin/console swiftmailer:spool:send; sleep 2; say "mails: $(wc -l < "$here/rcpt.txt"), from the address of the note: $(grep -c "^From: .*sender@example.com" "$here/rcpt.txt.mail")"; grep -q "^From: .*sender@example.com" "$here/rcpt.txt.mail" || fail=1; say "mails to the old address: $(grep -c old@example.com "$here/rcpt.txt")"
 t python3 "$here/.github/reset2.py" use "$here/rcpt.txt.mail"
 [ $fail = 0 ] && say "ALL OK" || { say "NOT OK"; tail -30 var/logs/"$env"*.log | grep -E 'CRITICAL|ERROR' | cut -c1-400; }; exit $fail
