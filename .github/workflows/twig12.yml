@@ -1,0 +1,35 @@
+name: Templates in debug mode
+
+# Compiles and loads all templates of a new project in debug mode, as created and after composer update.
+
+on:
+    push:
+        branches: ['composer-answers']
+
+permissions:
+    contents: read
+
+jobs:
+    templates:
+        name: pages in debug mode ${{ matrix.t }} ${{ matrix.v }}, PHP ${{ matrix.php }}
+        runs-on: ubuntu-22.04
+        timeout-minutes: 45
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { t: nexus, v: v1.2.0.18, php: '8.3' }
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, fileinfo, sodium, pdo_mysql, mysqli, pdo_sqlite, sqlite3
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '18'
+            - run: corepack enable || npm install -g yarn@1
+            - run: bash .github/twig12.sh
