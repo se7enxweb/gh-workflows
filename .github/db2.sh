@@ -21,7 +21,7 @@ DB=${5:-sqlite}
 sed -i -e 's/env(DATABASE_DRIVER): .*/env(DATABASE_DRIVER): pdo_sqlite/' -e 's/env(DATABASE_CHARSET): .*/env(DATABASE_CHARSET): utf8/' -e 's/env(DATABASE_VERSION): .*/env(DATABASE_VERSION): "3.37"/' -e "s/env(SYMFONY_SECRET): .*/env(SYMFONY_SECRET): $(openssl rand -hex 32)/" app/config/parameters.yml
 if [ -n "$redis" ]; then printf '    profiler_storage: redis\n' >> app/config/parameters.yml; fi
 # the former versions read SQLite only from the environment
-case $version in 1.0.0.19|v2.5.0.15) DBE=pdo_sqlite ;; esac
+[ "$DB" = sqlite ] && case $version in 1.0.0.19|v2.5.0.15) DBE=pdo_sqlite ;; esac
 step "settings read, cache:clear" c php bin/console cache:clear || exit 1
 if [ "$DB" != sqlite ]; then
     case $DB in mariadb) V="DRIVER=pdo_mysql HOST=127.0.0.1 PORT=3307 NAME=nexus USER=nexus PASSWORD=nexus CHARSET=utf8mb4 COLLATION=utf8mb4_unicode_520_ci VERSION=mariadb-10.11.0" ;; mysql) V="DRIVER=pdo_mysql HOST=127.0.0.1 PORT=3307 NAME=nexus USER=nexus PASSWORD=nexus CHARSET=utf8mb4 COLLATION=utf8mb4_unicode_520_ci VERSION=8.0" ;; *) V="DRIVER=pdo_pgsql HOST=127.0.0.1 PORT=5433 NAME=nexus USER=nexus PASSWORD=nexus CHARSET=utf8 VERSION=17" ;; esac
@@ -80,5 +80,5 @@ for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8080/ && break; s
 pages() { python3 "$here/.github/nga.py" > ../t.txt 2>&1; prc=$?; while read -r l; do say "$DB: $1: $l"; done < ../t.txt; cat var/logs/$env*.log 2>/dev/null | grep -oE 'Unknown column[^"]{0,60}|no such column[^"]{0,60}|column "?[a-z_.]+"? does not exist|no such table[^"]{0,60}|Base table[^"]{0,120}' | sort | uniq -c | head -5; }
 up() { c php bin/console ezpublish:legacy:script bin/php/upgradedatabase.php "$@" > ../up.txt 2>&1 < /dev/null; say "$DB: upgradedatabase.php $* ends with $?"; grep -iE 'pending|missing|summary|nothing|steps' ../up.txt | sed -E 's/\x1b\[[0-9;]*m//g' | tail -12 | cut -c1-260; }
 if [ "$KIND" = new ]; then pages "new project"; [ $prc = 0 ] || fail=1; up; tail -25 ../up.txt | cut -c1-300
-else pages "as published"; say "$DB: pages as published end with $prc"; up; tail -40 ../up.txt | cut -c1-300; up --apply; tail -40 ../up.txt | cut -c1-300; cmp "after the upgrade command"; say "$DB: rows $(rows)"; up --apply; up; step "cache:clear" c php bin/console cache:clear; c php bin/console cache:pool:clear cache.app > /dev/null 2>&1; pages "after the upgrade command"; [ $prc = 0 ] || fail=1; fi
+else say "$DB: rows $(rows)"; [ "$(q "select count(*) from ezcontentobject")" -gt 100 ] || { say "$DB: the demo is not in this database"; fail=1; }; pages "as published"; say "$DB: pages as published end with $prc"; up; tail -40 ../up.txt | cut -c1-300; up --apply; tail -40 ../up.txt | cut -c1-300; cmp "after the upgrade command"; say "$DB: rows $(rows)"; up --apply; up; step "cache:clear" c php bin/console cache:clear; c php bin/console cache:pool:clear cache.app > /dev/null 2>&1; pages "after the upgrade command"; [ $prc = 0 ] || fail=1; fi
 [ $fail = 0 ] && say "$DB: ALL OK" || { say "$DB: NOT OK"; cat var/logs/*.log | grep -E 'CRITICAL|ERROR' | tail -8 | sed -E 's/[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+/(address)/g' | cut -c1-500; }; exit $fail

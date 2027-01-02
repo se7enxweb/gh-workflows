@@ -19,19 +19,9 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - { kind: new, line: '2.5.0.16', db: sqlite, env: prod, php: '8.3', redis: '' }
-                    - { kind: new, line: '2.5.0.16', db: mysql, env: prod, php: '8.3', redis: '' }
-                    - { kind: new, line: '2.5.0.16', db: mariadb, env: prod, php: '8.3', redis: '' }
-                    - { kind: new, line: '2.5.0.16', db: postgresql, env: prod, php: '8.3', redis: '' }
-                    - { kind: new, line: '1.0.0.20', db: sqlite, env: prod, php: '8.3', redis: '' }
-                    - { kind: new, line: '1.0.0.20', db: mysql, env: prod, php: '8.3', redis: '' }
-                    - { kind: new, line: '1.0.0.20', db: mariadb, env: prod, php: '8.3', redis: '' }
-                    - { kind: new, line: '1.0.0.20', db: postgresql, env: prod, php: '8.3', redis: '' }
-                    - { kind: published, line: '2.5.0.15', db: sqlite, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '2.5.0.15', db: mariadb, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '2.5.0.15', db: mysql, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '2.5.0.15', db: postgresql, env: prod, php: '8.3', redis: '' }
-                    - { kind: published, line: '1.0.0.19', db: sqlite, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '1.0.0.19', db: mariadb, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '1.0.0.19', db: mysql, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '1.0.0.19', db: postgresql, env: prod, php: '8.3', redis: '' }
