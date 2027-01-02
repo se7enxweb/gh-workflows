@@ -45,10 +45,21 @@ c php bin/console ezpublish:legacy:script bin/php/x_mail.php --siteaccess=legacy
 t python3 "$here/.github/kern.py"; sleep 2; say "delivery off: kernel mails by sendmail $(count), by SMTP $(wc -l < "$here/rcpt.txt")"
 say "header names of the mail: $(sed '/^\r*$/q' "$here/rcpt.txt.mail" "$here/kernel-mail.txt" 2>/dev/null | grep -oE '^[A-Za-z-]+:' | sort -u | tr '\n' ' ') $(grep -hiE '^(User-Agent|X-Mailer):' "$here/rcpt.txt.mail" "$here/kernel-mail.txt" 2>/dev/null | head -2 | tr '\n' ' ')"
 [ $(( $(count) + $(wc -l < "$here/rcpt.txt") )) -ge 1 ] || { say "no kernel mail seen"; fail=1; }
-a0=$(( $(count) + $(wc -l < "$here/rcpt.txt") )); mkdir -p $x/settings/override; f=$x/settings/override/site.ini.append.php
-if [ -f $f ]; then grep -q '^\[MailSettings\]' $f && sed -i '/^\[MailSettings\]/a Transport=file' $f || sed -i 's/^\*\/ ?>/[MailSettings]\nTransport=file\n\n*\/ ?>/' $f; else printf '<?php /* #?ini charset="utf-8"?\n\n[MailSettings]\nTransport=file\n\n*/ ?>\n' > $f; fi
-say "Transport=file written: $(grep -c '^Transport=file' $f)"; ( cd $x && c php bin/php/ezcache.php --clear-tag=ini --allow-root-user > /dev/null 2>&1 ); step "cache:clear" c php bin/console cache:clear
-t python3 "$here/.github/kern.py"; sleep 2; say "with Transport=file in the kernel's override folder: mails that left $(( $(count) + $(wc -l < "$here/rcpt.txt") - a0 )), mail files: $(find -L $x/var -name '*.mail' 2>/dev/null | sed -E 's#/[^/]+$##' | sort | uniq -c | tr '\n' ' ')"
+look() { c php bin/console ezpublish:legacy:script bin/php/x_mail.php --siteaccess=legacy_admin 2>/dev/null | grep '^INI ' | tr '\n' ';'; }
+from() { python3 - "$here/rcpt.txt.mail" <<'P'
+import re,sys
+f=re.findall(rb"(?m)^From: .*?<?([^\s<>]+@[^\s<>]+?)>?\s*$",open(sys.argv[1],"rb").read()); print("sender of the last kernel mail:",f[-1].decode() if f and re.search(rb"example\.(com|org)$",f[-1]) else "not an example address" if f else "none")
+P
+}
+sed -i 's/echo "INI $n: ",$i->variable("MailSettings",$n)==""?"empty":"set"/$w=$i->variable("MailSettings",$n);echo "INI $n: ",$w==""?"empty":(preg_match("~@example\\.(com|org)$~",$w)?$w:"another address")/' $x/bin/php/x_mail.php
+say "as shipped: $(look) $(from)"
+sed -i "/^parameters:/a\\    ngsite.default.mail.sender_email: 'site@example.com'" app/config/parameters.yml; step "cache:clear" c php bin/console cache:clear
+say "sender set in app/config/parameters.yml: $(look)"
+if ! look | grep -q 'site@example.com'; then sed -i "s/^    ngsite.default.mail.sender_email: .*/    ngsite.default.mail.sender_email: 'site@example.com'/" src/AppBundle/Resources/config/parameters.yml; step "cache:clear" c php bin/console cache:clear; say "sender set in src/AppBundle/Resources/config/parameters.yml: $(look)"; fi
+look | grep -q 'EmailSender: site@example.com' || { say "sender not in effect FAILED"; fail=1; }
+t python3 "$here/.github/kern.py"; sleep 2; say "$(from)"
+sed -i 's|MailSettings/Transport: .*|MailSettings/Transport: "file"|' src/AppBundle/Resources/config/legacy.yml; step "cache:clear" c php bin/console cache:clear; say "Transport file in src/AppBundle/Resources/config/legacy.yml: $(look)"
+a0=$(( $(count) + $(wc -l < "$here/rcpt.txt") )); t python3 "$here/.github/kern.py"; sleep 2; n=$(( $(count) + $(wc -l < "$here/rcpt.txt") - a0 )); say "with it: mails that left $n, mail files: $(find -L $x/var var -name '*.mail' 2>/dev/null | sed -E 's#/[^/]+$##' | sort | uniq -c | tr '\n' ' ')"; [ $n = 0 ] || fail=1
 # what happens to mails of the Symfony side while delivery is off
 find var -name '*.message*' | sed -E 's#/[^/]+$##' | sort | uniq -c > ../sp.txt; say "stored before: $(tr '\n' ' ' < ../sp.txt)"
 c php bin/console swiftmailer:email:send --from=me@example.com --to=old@example.com --subject=Old --body=Old > ../y.txt 2>&1; say "console answer: $(grep -vE '^\s*$' ../y.txt | tail -1 | cut -c1-120)"
