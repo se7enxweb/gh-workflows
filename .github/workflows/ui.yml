@@ -1,0 +1,31 @@
+name: Sign-in listener of the administration
+
+on:
+    push:
+        branches: ['composer-answers']
+
+permissions:
+    contents: read
+
+jobs:
+    listener:
+        name: listener ${{ matrix.v.n }}, PHP ${{ matrix.v.php }}
+        runs-on: ubuntu-22.04
+        timeout-minutes: 30
+        strategy:
+            fail-fast: false
+            matrix:
+                v:
+                    - { n: '2.x', php: '8.3', p: 'se7enxweb/exponential-platform-nexus:v2.5.0.15', f: 'SL-2.x.php' }
+                    - { n: '2.x', php: '7.4', p: 'se7enxweb/exponential-platform-legacy:v2.5.0.16', f: 'SL-2.x.php' }
+                    - { n: '3.x', php: '8.3', p: 'se7enxweb/exponential-platform-legacy:v3.3.44.24', f: 'SL-3.x.php' }
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.v.php }}
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, zip, sodium, pdo_mysql, mysqli, pdo_sqlite
+                  ini-values: memory_limit=-1
+                  tools: composer:v2
+            - run: bash .github/ui.sh ${{ matrix.v.p }} ${{ matrix.v.f }}
