@@ -27,10 +27,10 @@ for n in sorted(set(a)|set(b)):
     if a.get(n)!=b.get(n): print('package',n,a.get(n),'->',b.get(n))
 EOF
 step "yarn ez after the update" c yarn ez; step "cache:clear" c php bin/console cache:clear || exit 1
-say "tables: $(c php bin/console ngsite:database:create-tables 2>&1 | tr -s ' \n' ' ' | cut -c1-300)"
-say "keys: $(c php bin/console exponential:sqlite:repair-keys 2>&1 | tr -s ' \n' ' ' | cut -c1-400)"
-say "keys, apply: $(c php bin/console exponential:sqlite:repair-keys --apply --no-interaction 2>&1 | tr -s ' \n' ' ' | cut -c1-400)"
-say "keys, again: $(c php bin/console exponential:sqlite:repair-keys 2>&1 | tr -s ' \n' ' ' | cut -c1-300)"
+say "tables: $(c php bin/console ngsite:database:create-tables 2>/dev/null | tr -s ' \n' ' ' | cut -c1-300)"
+say "keys: $(c php bin/console exponential:sqlite:repair-keys 2>/dev/null | tr -s ' \n' ' ' | cut -c1-400)"
+say "keys, apply: $(c php bin/console exponential:sqlite:repair-keys --apply --no-interaction 2>/dev/null | tr -s ' \n' ' ' | cut -c1-400)"
+say "keys, again: $(c php bin/console exponential:sqlite:repair-keys 2>/dev/null | tr -s ' \n' ' ' | cut -c1-300)"
 sudo python3 "$here/.github/f11/sink3.py" "$here/rcpt.txt" > "$here/sink.txt" 2>&1 &
 c php -S 127.0.0.1:8080 -t public public/index.php > ../server.log 2>&1 &
 sleep 4

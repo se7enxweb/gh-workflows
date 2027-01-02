@@ -27,7 +27,8 @@ s=json.load(open("composer.json")); s["config"].get("policy",{}).pop("advisories
 EOF
 \cp composer.lock ../bare/; (cd ../bare && composer audit --locked --abandoned=ignore --format=json 2>/dev/null | python3 -c "
 import json,sys
-for n,l in json.load(sys.stdin)['advisories'].items():
+t=sys.stdin.read(); d=json.loads(t[t.index('{'):])['advisories']; print('advisories without the exceptions:',len(d),'packages')
+for n,l in (d.items() if isinstance(d,dict) else ()):
     for a in (l.values() if isinstance(l,dict) else l): print('exception needed',n,a['advisoryId'])") | sed "s/^/@@@ $v|/"
 [ "$v" = 8.3 ] && { echo "LOCK-BEGIN"; gzip -9c composer.lock | base64 -w 3000; echo "LOCK-END"; }
 unset COMPOSER_MEMORY_LIMIT
@@ -54,8 +55,14 @@ while IFS= read -r line <&9; do
     esac
 done 9< steps.txt
 say "node $(node -v) yarn $(yarn -v 2>/dev/null | tail -1)"
-php -S 127.0.0.1:8000 -t public public/index.php > "$here/server.log" 2>&1 &
-sleep 4
+start() { (php "$@" -S 127.0.0.1:8000 -t public public/index.php > "$here/server.log" 2>&1; echo "server ended with $?" >> "$here/server.log") & sleep 4; }
+say "opcache: $(php -i | grep -E '^opcache\.(enable|enable_cli|jit|jit_buffer_size) ' | tr '\n' ';')"
+start
+curl -s -o /dev/null http://127.0.0.1:8000/; curl -s -o /dev/null http://127.0.0.1:8000/adminui/login; sleep 2
+if grep "server ended" "$here/server.log"; then
+    say "SERVER CRASH: $(grep 'server ended' "$here/server.log"); last lines: $(tail -4 "$here/server.log" | cut -c1-200 | tr '\n' '|')"; say "kernel: $(sudo dmesg | grep -iE 'segfault|php' | tail -2 | tr '\n' '|')"
+    start -d opcache.jit=disable -d opcache.jit_buffer_size=0; say "server again, without JIT"
+fi
 for u in / /adminui/login /adminui/ /ngadminui/ /legacy_admin/user/login /api/ezp/v2/ /graphql /adminui/nglayouts/admin /adminui/nglayouts/app; do
     c=$(curl -s -L -m 180 -c "$here/j" -b "$here/j" -o "$here/p.html" -w '%{http_code} after %{num_redirects} redirects' "http://127.0.0.1:8000$u"); t=$(grep -oiE 'googletagmanager\.com/[a-z.]+|google-analytics\.com|\b(UA-[0-9]{4,}|G-[A-Z0-9]{8,}|GTM-[A-Z0-9]{5,})' "$here/p.html" | sort | uniq -c | awk '{print $1" x "substr($2,1,4)"..."}' | tr '\n' ' ')
     say "page $u: $c, $(wc -c < "$here/p.html") bytes, title $(grep -oiE '<title>[^<]{0,70}' "$here/p.html" | head -1 | cut -c8-), Google: ${t:-none}"
@@ -64,5 +71,6 @@ done
 tok=$(curl -s -m 180 -c "$here/k" http://127.0.0.1:8000/adminui/login | grep -oE 'name="_csrf_token"[^>]*value="[^"]*"' | sed -E 's/.*value="([^"]*)"/\1/')
 say "sign-in: $(curl -s -L -m 300 -c "$here/k" -b "$here/k" -o "$here/p.html" -w '%{http_code} %{url_effective}' --data-urlencode "_username=admin" --data-urlencode "_password=publish" --data-urlencode "_csrf_token=$tok" http://127.0.0.1:8000/adminui/login_check), title $(grep -oiE '<title>[^<]{0,70}' "$here/p.html" | head -1 | cut -c8-)"
 say "errors in the log: $(cat var/log/*.log 2>/dev/null | grep -E '\.(CRITICAL|ERROR|ALERT)' | grep -v NotFoundHttp | sed -E 's/^\[[^]]*\] //; s/[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+/(address)/g' | cut -c1-260 | sort | uniq -c | sort -rn | head -5 | tr '\n' '|')"
-say "sqlite keys: $(php bin/console exponential:sqlite:repair-keys 2>&1 | tr -s ' \n' ' ' | cut -c1-300)"
+say "server at the end: $(grep 'server ended' "$here/server.log" || echo running)"; grep -q "server ended" "$here/server.log" && fail=1
+say "sqlite keys: $(php bin/console exponential:sqlite:repair-keys 2>/dev/null | tr -s ' \n' ' ' | cut -c1-300)"
 [ $fail = 0 ] && say "ALL OK" || say "NOT OK"; exit $fail
