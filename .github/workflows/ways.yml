@@ -1,0 +1,36 @@
+name: Every database way of the book
+
+# One new project per environment, with and without the PHP extension redis; every database by file and by environment.
+
+on:
+    push:
+        branches: ['composer-answers']
+
+permissions:
+    contents: read
+
+jobs:
+    ways:
+        name: ${{ matrix.line }} ${{ matrix.env }}, redis extension ${{ matrix.redis }}
+        runs-on: ubuntu-22.04
+        timeout-minutes: 150
+        strategy:
+            fail-fast: false
+            matrix:
+                line: ['2.5.0.16', '1.0.0.20']
+                env: ['dev', 'prod']
+                redis: ['without', 'with']
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.3'
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, fileinfo, sodium, pdo_mysql, mysqli, pdo_pgsql, pgsql, pdo_sqlite, sqlite3, ${{ matrix.redis == 'with' && 'redis' || ':redis' }}
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ startsWith(matrix.line, '1.0') && '20' || '22' }}
+            - run: corepack enable || npm install -g yarn@1
+            - run: bash .github/ways.sh dev-release-${{ matrix.line }} ${{ matrix.env }} ${{ startsWith(matrix.line, '1.0') && 'exponential-cjw' || 'cjw-exponential-media' }} ${{ matrix.redis }}

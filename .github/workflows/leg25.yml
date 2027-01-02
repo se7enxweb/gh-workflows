@@ -1,0 +1,30 @@
+name: Platform Legacy 2.5 with SQLite
+
+# SQLite set in app/config/parameters.yml, as published and with one line changed.
+
+on:
+    push:
+        branches: ['composer-answers']
+
+permissions:
+    contents: read
+
+jobs:
+    install:
+        name: v2.5.0.16, PHP 8.3
+        runs-on: ubuntu-22.04
+        timeout-minutes: 60
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.3'
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, fileinfo, sodium, pdo_mysql, mysqli, pdo_sqlite, sqlite3
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+            - run: corepack enable || npm install -g yarn@1
+            - run: bash .github/leg25.sh v2.5.0.16
