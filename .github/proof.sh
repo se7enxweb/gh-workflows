@@ -4,7 +4,8 @@
 set -u
 version=$1 env=$2 type=$3 redis=${4:-}
 fail=0; say() { echo "@@@ $version|$env${redis:+ $redis}|$(php -r 'echo PHP_MAJOR_VERSION,".",PHP_MINOR_VERSION;')|$*"; }
-c() { env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 ${SE:+SYMFONY_ENV=$SE} "$@"; }
+c() { env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 ${SE:+SYMFONY_ENV=$SE} ${DBE:+DATABASE_DRIVER=$DBE} "$@"; }
+DBE=
 SE=; [ "$env" = prod ] && SE=prod
 here=$PWD; rm -f ~/.config/composer/auth.json ~/.composer/auth.json
 { [ "$env" = prod ] && echo 'export SYMFONY_ENV=prod'; echo 'export DISABLE_V8_COMPILE_CACHE=1 NODE_OPTIONS=--openssl-legacy-provider'; echo "composer create-project se7enxweb/exponential-platform-nexus:$version nexus"; } > note.sh
@@ -17,6 +18,8 @@ step() { local n=$1; shift; if "$@" > ../step.txt 2>&1 < /dev/null; then say "$n
 # step 1: the database settings
 sed -i -e 's/env(DATABASE_DRIVER): .*/env(DATABASE_DRIVER): pdo_sqlite/' -e 's/env(DATABASE_CHARSET): .*/env(DATABASE_CHARSET): utf8/' -e 's/env(DATABASE_VERSION): .*/env(DATABASE_VERSION): "3.37"/' -e "s/env(SYMFONY_SECRET): .*/env(SYMFONY_SECRET): $(openssl rand -hex 32)/" app/config/parameters.yml
 if [ -n "$redis" ]; then printf '    profiler_storage: redis\n' >> app/config/parameters.yml; fi
+# the former versions read SQLite only from the environment
+case $version in 1.0.0.19|v2.5.0.15) DBE=pdo_sqlite ;; esac
 step "settings read, cache:clear" c php bin/console cache:clear || exit 1
 step "ezplatform:install $type" c php bin/console ezplatform:install "$type" || exit 1
 step "yarn install" c yarn install --non-interactive
