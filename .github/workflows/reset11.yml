@@ -3,8 +3,7 @@ name: A new password by mail, 1.1
 # Tries the mail for a forgotten password to the end, in a new project.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read

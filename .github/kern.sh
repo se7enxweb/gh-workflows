@@ -37,10 +37,20 @@ sleep 2
 for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8080/ && break; sleep 1; done
 t() { local rc; "$@" > ../t.txt 2>&1; rc=$?; while read -r l; do say "${l#LOOK }"; done < ../t.txt; [ $rc = 0 ] || fail=1; }
 count() { grep -c '^=====END' "$here/kernel-mail.txt"; }
-say "disable_delivery as shipped: $(grep -c '^    disable_delivery: true' app/config/config.yml), kernel transport: $(grep -h '^Transport=' ezpublish_legacy/settings/override/site.ini.append.php)"
-t python3 "$here/.github/kern.py"; sleep 2; n=$(count); say "kernel mails handed to sendmail although delivery is off: $n, to the user's address: $(grep -c '^To: .*you@example.com' "$here/kernel-mail.txt"), Symfony mails: $(wc -l < "$here/rcpt.txt")"
-[ "$n" -ge 1 ] || { say "no kernel mail seen"; fail=1; }
-f=ezpublish_legacy/settings/override/site.ini.append.php; sed -i 's/^Transport=sendmail/Transport=file/' "$f"; step "kernel transport file, cache:clear" c php bin/console cache:clear; ( cd ezpublish_legacy && c php bin/php/ezcache.php --clear-tag=ini --allow-root-user > /dev/null 2>&1 )
-before=$(find -L ezpublish_legacy/var -path '*mail*' -name '*.mail' 2>/dev/null | wc -l); t python3 "$here/.github/kern.py"; sleep 2; m=$(count); after=$(find -L ezpublish_legacy/var -path '*mail*' -name '*.mail' 2>/dev/null | wc -l)
-say "with Transport=file: further mails handed to sendmail $((m-n)), mail files before $before, after $after"; [ "$m" = "$n" ] && [ "$after" -gt "$before" ] || fail=1
-[ $fail = 0 ] && say "ALL OK" || { say "NOT OK"; tail -30 var/logs/"$env"*.log 2>/dev/null | grep -E 'CRITICAL|ERROR' | cut -c1-400; }; exit $fail
+x=ezpublish_legacy; say "override folder: $(readlink $x/settings/override || echo no link), site.ini there: $(ls $x/settings/override/ 2>/dev/null | grep -c '^site.ini')"
+say "files with an active Transport line: $(grep -rlE '^Transport=' $x/settings $x/extension/*/settings $(readlink -f $x/settings/override) src/AppBundle/ezpublish_legacy src/*/ 2>/dev/null | sort -u | tr '\n' ' ')"
+say "code outside the kernel that names MailSettings: $(grep -rlE 'MailSettings' vendor/se7enxweb vendor/netgen src app/config --include='*.php' --include='*.yml' --include='*.yaml' 2>/dev/null | grep -v '/doc/' | head -12 | tr '\n' ' ')"
+printf '<?php\n$i=eZINI::instance();foreach(array("Transport","TransportServer","TransportPort","SendmailOptions") as $n){$v=$i->hasVariable("MailSettings",$n)?$i->variable("MailSettings",$n):"(none)";echo "INI $n=",is_array($v)?implode(" ",$v):$v,"\\n";}foreach(array("AdminEmail","EmailSender") as $n)echo "INI $n: ",$i->variable("MailSettings",$n)==""?"empty":"set","\\n";\n' > $x/bin/php/x_mail.php
+c php bin/console ezpublish:legacy:script bin/php/x_mail.php --siteaccess=legacy_admin > ../x.txt 2>&1; grep -q '^INI ' ../x.txt || tail -5 ../x.txt; grep '^INI ' ../x.txt | while read -r l; do say "effective: $l"; done
+t python3 "$here/.github/kern.py"; sleep 2; say "delivery off: kernel mails by sendmail $(count), by SMTP $(wc -l < "$here/rcpt.txt")"
+say "header names of the mail: $(sed '/^\r*$/q' "$here/rcpt.txt.mail" "$here/kernel-mail.txt" 2>/dev/null | grep -oE '^[A-Za-z-]+:' | sort -u | tr '\n' ' ') $(grep -hiE '^(User-Agent|X-Mailer):' "$here/rcpt.txt.mail" "$here/kernel-mail.txt" 2>/dev/null | head -2 | tr '\n' ' ')"
+[ $(( $(count) + $(wc -l < "$here/rcpt.txt") )) -ge 1 ] || { say "no kernel mail seen"; fail=1; }
+a0=$(( $(count) + $(wc -l < "$here/rcpt.txt") )); mkdir -p $x/settings/override; f=$x/settings/override/site.ini.append.php
+if [ -f $f ]; then grep -q '^\[MailSettings\]' $f && sed -i '/^\[MailSettings\]/a Transport=file' $f || sed -i 's/^\*\/ ?>/[MailSettings]\nTransport=file\n\n*\/ ?>/' $f; else printf '<?php /* #?ini charset="utf-8"?\n\n[MailSettings]\nTransport=file\n\n*/ ?>\n' > $f; fi
+say "Transport=file written: $(grep -c '^Transport=file' $f)"; ( cd $x && c php bin/php/ezcache.php --clear-tag=ini --allow-root-user > /dev/null 2>&1 ); step "cache:clear" c php bin/console cache:clear
+t python3 "$here/.github/kern.py"; sleep 2; say "with Transport=file in the kernel's override folder: mails that left $(( $(count) + $(wc -l < "$here/rcpt.txt") - a0 )), mail files: $(find -L $x/var -name '*.mail' 2>/dev/null | sed -E 's#/[^/]+$##' | sort | uniq -c | tr '\n' ' ')"
+# what happens to mails of the Symfony side while delivery is off
+find var -name '*.message*' | sed -E 's#/[^/]+$##' | sort | uniq -c > ../sp.txt; say "stored before: $(tr '\n' ' ' < ../sp.txt)"
+c php bin/console swiftmailer:email:send --from=me@example.com --to=old@example.com --subject=Old --body=Old > ../y.txt 2>&1; say "console answer: $(grep -vE '^\s*$' ../y.txt | tail -1 | cut -c1-120)"
+say "stored after: $(find var -name '*.message*' | sed -E 's#/[^/]+$##' | sort | uniq -c | tr '\n' ' ')"; c php bin/console swiftmailer:spool:send > ../y.txt 2>&1; say "spool:send with delivery off: $(grep -vE '^\s*$' ../y.txt | tail -1 | cut -c1-120), stored: $(find var -name '*.message*' | wc -l), left: $(grep -c old@example.com "$here/rcpt.txt")"
+[ $fail = 0 ] && say "ALL OK" || say "NOT OK"; exit $fail

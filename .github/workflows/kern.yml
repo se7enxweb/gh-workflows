@@ -3,7 +3,8 @@ name: Mails of the kernel
 # Creates projects from the candidate branches like a customer, installs the demo, signs in and checks the mails.
 
 on:
-    workflow_dispatch:
+    push:
+        branches: ['composer-answers']
 
 permissions:
     contents: read
