@@ -1,0 +1,84 @@
+name: FOSHttpCache 1.4 on PHP 8
+
+# trial 1
+on:
+    push:
+        branches: ['composer-answers']
+        paths: ['.github/workflows/hc.yml']
+
+permissions:
+    contents: read
+
+jobs:
+    unit:
+        name: http cache unit, PHP ${{ matrix.php }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { php: '7.2', phpunit: '5.7', path: 'tests/Unit/ProxyClient' }
+                    - { php: '7.4', phpunit: '9.6', path: 'tests/Unit/ProxyClient/CurlTest.php' }
+                    - { php: '8.0', phpunit: '9.6', path: 'tests/Unit/ProxyClient/CurlTest.php' }
+                    - { php: '8.3', phpunit: '9.6', path: 'tests/Unit/ProxyClient/CurlTest.php' }
+                    - { php: '8.5', phpunit: '9.6', path: 'tests/Unit/ProxyClient/CurlTest.php' }
+                    - { php: '8.6', phpunit: '9.6', path: 'tests/Unit/ProxyClient/CurlTest.php' }
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/checkout@v6
+              with: { repository: se7enxweb/FOSHttpCache, ref: '1.4.6.1', path: fos }
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  coverage: none
+                  extensions: curl, intl, mbstring, xml
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2, phpunit:${{ matrix.phpunit }}
+            # setup-php switches it off for its own tools
+            - name: Keep the security check of Composer on
+              run: echo COMPOSER_NO_AUDIT=0 >> "$GITHUB_ENV"
+            - name: The packages of the library and Mockery
+              working-directory: fos
+              run: |
+                  jq '."require-dev" = {"mockery/mockery": "~0.9.1"}' composer.json > c.json; \cp -f c.json composer.json
+                  composer update --no-interaction --no-progress --prefer-dist
+            - name: The new test without the change
+              working-directory: fos
+              run: |
+                  mkdir -p tests/Unit/ProxyClient/Fixtures; cp ../.github/hc/unit/CurlTest.php tests/Unit/ProxyClient/; cp ../.github/hc/unit/server.php tests/Unit/ProxyClient/Fixtures/
+                  phpunit --no-configuration --bootstrap tests/bootstrap.php tests/Unit/ProxyClient/CurlTest.php > ../before.txt 2>&1 || true
+                  echo "@@@ PHP ${{ matrix.php }} before: $(grep -E '^(OK|Tests:)' ../before.txt)"; grep -m3 -i 'invalid handle' ../before.txt || true
+            - name: With the change
+              working-directory: fos
+              run: |
+                  cp ../.github/hc/AbstractProxyClient.php src/ProxyClient/
+                  phpunit --no-configuration --bootstrap tests/bootstrap.php ${{ matrix.path }} > ../after.txt 2>&1 && c=0 || c=$?
+                  cat ../after.txt; echo "@@@ PHP ${{ matrix.php }} after: $(grep -E '^(OK|Tests:)' ../after.txt)"; exit $c
+    varnish:
+        name: http cache varnish, Nexus ${{ matrix.version }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 75
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { version: '1.0.0.19', type: exponential-cjw, node: '20' }
+                    - { version: 'v2.5.0.15', type: cjw-exponential-media, node: '22' }
+        steps:
+            - uses: actions/checkout@v6
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.3'
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, fileinfo, sodium, pdo_sqlite, sqlite3
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            # setup-php switches it off for its own tools
+            - name: Keep the security check of Composer on
+              run: echo COMPOSER_NO_AUDIT=0 >> "$GITHUB_ENV"
+            - uses: actions/setup-node@v4
+              with: { node-version: '${{ matrix.node }}' }
+            - run: corepack enable || npm install -g yarn@1
+            - run: bash .github/hc/varnish.sh ${{ matrix.version }} ${{ matrix.type }}
+              env: { NODE_OPTIONS: '--openssl-legacy-provider', DISABLE_V8_COMPILE_CACHE: '1' }
