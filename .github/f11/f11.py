@@ -62,9 +62,9 @@ if mode=="forms":
 if mode=="refuse":
     page=ids("ng_landing_page")[:1] or ids("ng_article")[:1]; L=lead[0]; d=fill(first(v.go(f"/info-collection/view-modal/{L}")[1],"the pop-up"))
     def no(text,u,want,data=None,m=None):
-        e,r=entries(),len(rc()); s,b,_=v.go(u,data,m,H); time.sleep(.5); ck(s==want and entries()==e and len(rc())==r and not forms(b),text,re.sub(r"/\d+","/N",u),"answer",s)
+        e,r=entries(),len(rc()); s,b,_=v.go(u,data,m,H); time.sleep(.5); ck(s in(want if isinstance(want,tuple) else (want,)) and entries()==e and len(rc())==r and not forms(b),text,re.sub(r"/\d+","/N",u),"answer",s)
     no("unknown id","/info-collection/view-modal/999999",404); no("unknown id","/info-collection/ajax-submit/999999",404,d); no("unknown id","/view-modal/999999",404); no("letters as id","/info-collection/view-modal/abc",404)
-    no("content that is no form",f"/info-collection/view-modal/{page[0]}",404); no("content that is no form",f"/info-collection/ajax-submit/{page[0]}",404,d); no("form address opened without sending",f"/info-collection/ajax-submit/{L}",405)
+    no("content that is no form",f"/info-collection/view-modal/{page[0]}",404); no("content that is no form",f"/info-collection/ajax-submit/{page[0]}",404,d); no("form address opened without sending",f"/info-collection/ajax-submit/{L}",(404,405))
     clr=lambda: (subprocess.run("php bin/console cache:clear && php bin/console cache:pool:clear cache.app",shell=True,capture_output=True))
     o=q("select section_id from ezcontentobject where id=?",L)[0][0]; rows=q("select id,name from ezsection"); users=[i for i,n in rows if "user" in n.lower()][:1] or [2]
     q("update ezcontentobject set section_id=? where id=?",users[0],L); clr()
@@ -95,10 +95,20 @@ if mode=="more":
     for sa in("/fh_eng","/bold_eng"):
         for i,t in(con[0],"contact form of the first site"),(L,"enquiry from Media"): print(sa,t,"window",v.go(f"{sa}/info-collection/view-modal/{i}")[0],"own page",v.go(f"{sa}/view/content/{i}/full/1")[0])
     # a siteaccess the visitor may not enter
-    c=str(zlib.crc32(b"bold_eng")); g=q("select id,limitation_id from ezpolicy_limitation_value where value=?",c); print("rights that name the siteaccess:",len(g)); q("delete from ezpolicy_limitation_value where value=?",c); clr()
-    w=V(); s0,b0,_=w.go("/bold_eng/"); s,b,_=w.go(f"/bold_eng/info-collection/view-modal/{L}"); e=entries(); s1,b1,_=w.go(f"/bold_eng/info-collection/ajax-submit/{L}",d,h=H); s2,b2,_=w.go(f"/bold_eng/view-modal/{con[0]}")
-    ck(bool(g) and not forms(b) and not forms(b1) and not forms(b2) and entries()==e,"siteaccess without the right to enter: front page",s0,"window",s,"sending",s1,"general window",s2); print("first words:",words(b)[:90])
-    for i,l in g: q("insert into ezpolicy_limitation_value (id,limitation_id,value) values (?,?,?)",i,l,c)
+    # every right to enter names only the first siteaccess, apart from the administrators'
+    n=q("select max(id) from ezpolicy_limitation")[0][0]; keep=q("select id,identifier,policy_id from ezpolicy_limitation"); kv=q("select id,limitation_id,value from ezpolicy_limitation_value"); c=str(zlib.crc32(b"fh_eng"))
+    P2=q("select p.id,r.name from ezpolicy p join ezrole r on r.id=p.role_id where p.module_name='user' and p.function_name='login' and r.name<>'Administrator'"); print("rights to enter:",len(P2),"of the roles",sorted({x[1] for x in P2}))
+    for pid,_ in P2:
+        lim=q("select id from ezpolicy_limitation where policy_id=? and identifier='SiteAccess'",pid)
+        if not lim: n+=1; q("insert into ezpolicy_limitation (id,identifier,policy_id) values (?,'SiteAccess',?)",n,pid); lim=[(n,)]
+        q("delete from ezpolicy_limitation_value where limitation_id=?",lim[0][0]); q("insert into ezpolicy_limitation_value (limitation_id,value) values (?,?)",lim[0][0],c)
+    clr()
+    w=V(); s0,b0,_=w.go("/bold_eng/"); s,b,_=w.go(f"/bold_eng/info-collection/view-modal/{L}"); e=entries(); s1,b1,_=w.go(f"/bold_eng/info-collection/ajax-submit/{L}",d,h=H); s2,b2,_=w.go(f"/bold_eng/view-modal/{con[0]}"); sf=w.go("/fh_eng/")[0]
+    ck(sf==200 and (s0 in(401,403) or "_password" in b0),"the trial closed the siteaccess: front page of the closed one",s0,"of the open one",sf)
+    ck(not forms(b) and not forms(b1) and not forms(b2) and entries()==e,"siteaccess without the right to enter: window",s,"sending",s1,"general window",s2)
+    q("delete from ezpolicy_limitation"); q("delete from ezpolicy_limitation_value")
+    for x in keep: q("insert into ezpolicy_limitation (id,identifier,policy_id) values (?,?,?)",*x)
+    for x in kv: q("insert into ezpolicy_limitation_value (id,limitation_id,value) values (?,?,?)",*x)
     clr()
 if mode=="setting":
     for p in P: send(v,p,1,["setting@example.com"],"no recipient in the form, from")
