@@ -1,4 +1,4 @@
-name: Mails of the kernel
+name: Mails of the kernel, published versions
 
 # Creates projects from the candidate branches like a customer, installs the demo, signs in and checks the mails.
 
@@ -17,7 +17,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                line: ['2.5.0.16', '1.0.0.20']
+                line: ['2.5.0.15', '1.0.0.19']
                 env: ['prod']
                 php: ['8.3']
                 redis: ['']

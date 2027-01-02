@@ -56,6 +56,7 @@ say "as shipped: $(look) $(from)"
 sed -i "/^parameters:/a\\    ngsite.default.mail.sender_email: 'site@example.com'" app/config/parameters.yml; step "cache:clear" c php bin/console cache:clear
 say "sender set in app/config/parameters.yml: $(look)"
 if ! look | grep -q 'site@example.com'; then sed -i "s/^    ngsite.default.mail.sender_email: .*/    ngsite.default.mail.sender_email: 'site@example.com'/" src/AppBundle/Resources/config/parameters.yml; step "cache:clear" c php bin/console cache:clear; say "sender set in src/AppBundle/Resources/config/parameters.yml: $(look)"; fi
+say "check for the note: $(c php bin/console debug:container --parameter=ngsite.default.mail.sender_email 2>&1 | grep -oE '[A-Za-z0-9.]+@example.com' | tr '\n' ' '), line $(grep -n 'ngsite.default.mail.sender_email' src/AppBundle/Resources/config/parameters.yml | cut -d: -f1) of src/AppBundle/Resources/config/parameters.yml"
 look | grep -q 'EmailSender: site@example.com' || { say "sender not in effect FAILED"; fail=1; }
 t python3 "$here/.github/kern.py"; sleep 2; say "$(from)"
 sed -i 's|MailSettings/Transport: .*|MailSettings/Transport: "file"|' src/AppBundle/Resources/config/legacy.yml; step "cache:clear" c php bin/console cache:clear; say "Transport file in src/AppBundle/Resources/config/legacy.yml: $(look)"
