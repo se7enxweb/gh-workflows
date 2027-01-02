@@ -9,10 +9,12 @@ step "yarn install" c yarn install --non-interactive; step "theme" c yarn build:
 grep -nE '^MAILER_DSN|^SERVER_ENV|^APP_ENV' .env
 sudo python3 "$here/.github/sink.py" "$here/rcpt.txt" & sleep 2
 for m in shipped set; do
+    [ $m = set ] && sed -i -E "s/^(    ngsite.default.site_settings.google_tag_manager_code:).*/\1 ''/" config/app/server/dev/app.yaml && echo '@@@ 1.3.0.22|tag setting emptied'
     [ $m = set ] && echo 'MAILER_DSN=smtp://127.0.0.1:25' >> .env.local
     step "cache:clear" c php bin/console cache:clear; sudo truncate -s0 "$here/rcpt.txt"
     c php -S 127.0.0.1:8080 -t public public/index.php > "$here/server.log" 2>&1 & p=$!; sleep 3
     python3 "$here/.github/form.py" send var/data.db | sed "s/^/@@@ 1.3.0.22|mailer $m|/"; sleep 3
     python3 "$here/.github/form.py" who - "$here/rcpt.txt" config/app/server/dev/app.yaml | sed "s/^/@@@ 1.3.0.22|mailer $m|/"
+    echo "@@@ 1.3.0.22|mailer $m|front page $(curl -s -o "$here/f.html" -w '%{http_code}' http://127.0.0.1:8080/), lines with the tag's address: $(grep -c googletagmanager "$here/f.html")"
     kill $p; grep -iE 'transport|messenger|CRITICAL' var/log/dev.log 2>/dev/null | tail -5 | cut -c1-300; sleep 1
 done
