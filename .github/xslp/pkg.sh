@@ -8,7 +8,7 @@ php -r 'exit(PHP_VERSION_ID >= 80000 ? 0 : 1);' && [ "$b" = 1.9.x ] && export CO
 composer create-project --no-install --no-scripts --no-progress "se7enxweb/exponential-platform-legacy:$project" project > o.txt 2>&1 || { tail -20 o.txt; exit 1; }
 cd project
 composer config repositories.package "{\"type\":\"path\",\"url\":\"../package\",\"options\":{\"symlink\":false,\"versions\":{\"se7enxweb/ezplatform-xmltext-fieldtype\":\"$fake\"}}}"
-composer require --no-update "se7enxweb/ezplatform-xmltext-fieldtype:$fake" > /dev/null 2>&1; composer require --dev --no-update "phpunit/phpunit:^8.5 || ^9.6" > /dev/null 2>&1
+composer require --no-update "se7enxweb/ezplatform-xmltext-fieldtype:$fake" > /dev/null 2>&1; composer require --dev --no-update "phpunit/phpunit:^8.5 || ^9.6" "matthiasnoback/symfony-dependency-injection-test:^4.0" > /dev/null 2>&1
 composer update --no-scripts --no-progress > ../o.txt 2>&1 || { say "composer update FAILED"; tail -40 ../o.txt; exit 1; }
 say "installed $(composer show se7enxweb/ezplatform-xmltext-fieldtype | grep ^versions), $(ls -d vendor/*/ezplatform-xmltext-fieldtype)"
 t() { php vendor/phpunit/phpunit/phpunit --no-configuration --bootstrap vendor/autoload.php "../fixed/tests/$1" > ../t.txt 2>&1; local r=$?; say "$2 ${1##*/}: exit $r, $(grep -E '^(OK|Tests:|FAILURES|ERRORS)' ../t.txt | tail -1)"; [ "$3" = show ] && [ $r != 0 ] && { grep -vE '^\s*$' ../t.txt | head -90 | cut -c1-300; }; return $r; }
