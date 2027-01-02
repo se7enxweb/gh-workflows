@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Nexus 1.1 with the form controllers in its site bundle: both forms, the pop-up form, refusals, mails.
+set -u; here=$PWD; v=$1 own=$2; fail=0; say() { echo "@@@ $v|$*"; }; c() { env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 "$@"; }
+step() { local n=$1; shift; if "$@" > "$here/step.txt" 2>&1 < /dev/null; then say "$n: ok"; else say "$n: FAILED"; tail -30 "$here/step.txt" | cut -c1-500; fail=1; return 1; fi; }
+step "create-project" c composer create-project "se7enxweb/exponential-platform-nexus:$v" nexus || exit 1
+cd nexus
+printf 'APP_ENV=prod\nSERVER_ENVIRONMENT=dev\nAPP_SECRET=%s\nDATABASE_URL="sqlite:///%%kernel.project_dir%%/var/data_prod.db"\nMESSENGER_TRANSPORT_DSN=sync://\nMAILER_DSN=smtp://127.0.0.1:25\nMAIL_FROM=sender@example.com\nMAIL_TO=setting@example.com\n' "$(openssl rand -hex 32)" > .env.local
+sed -i -e "s/collected_info_sender: .*/collected_info_sender: '%env(MAIL_FROM)%'/" -e "s/collected_info_recipient: .*/collected_info_recipient: '%env(MAIL_TO)%'/" config/app/server/dev/app.yaml
+curl -fsSL -o data/sqlite/media_data.sql "https://raw.githubusercontent.com/se7enxweb/exponential-platform-nexus/$own/data/sqlite/media_data.sql" || { say "data FAILED"; exit 1; }
+step "exponential:install" c php bin/console exponential:install exponential-media --no-interaction || exit 1
+step "yarn install" c yarn install --non-interactive; step "site theme" c yarn build:prod; step "cache:clear" c php bin/console cache:clear || exit 1
+say "installed: $(c composer show 2>/dev/null | grep -E '^se7enxweb/(site-bundle|information-collection-bundle|synergy|ezplatform-site-api) ' | awk '{print $1" "$2}' | tr '\n' ',')"
+dump() { c php bin/console debug:router --format=json > "$here/r-$1.json" 2>/dev/null; c php bin/console debug:container --format=json > "$here/c-$1.json" 2>/dev/null; }
+dump before
+SB=vendor/se7enxweb/site-bundle; IC=vendor/se7enxweb/information-collection-bundle
+\cp -rf "$here/.github/f11/bundle/." $SB/bundle/; c composer dump-autoload > /dev/null 2>&1
+step "cache:clear with the change" c php bin/console cache:clear || exit 1
+dump after; python3 "$here/.github/f11/diff.py" "$here" templates config > ../t.txt 2>&1 || fail=1; while read -r l; do say "$l"; done < ../t.txt
+sudo python3 "$here/.github/sink2.py" "$here/rcpt.txt" > "$here/sink.txt" 2>&1 &
+c php -S 127.0.0.1:8080 -t public public/index.php > ../server.log 2>&1 &
+sleep 4
+t() { python3 "$here/.github/f11/f11.py" "$1" var/data_prod.db "$here/rcpt.txt" > ../t.txt 2>&1 || fail=1; while read -r l; do say "$1: $l"; done < ../t.txt; }
+clr() { c php bin/console cache:clear > /dev/null 2>&1; c php bin/console cache:pool:clear cache.app > /dev/null 2>&1; }
+t forms; t refuse
+q() { sqlite3 -separator ' ' var/data_prod.db "$1"; }
+say "values of a form without a recipient: $(q "update ezcontentobject_attribute set data_text='',sort_key_string='' where contentclassattribute_id in (select id from ezcontentclass_attribute where identifier='recipient'); select changes()") rows emptied"
+clr; t setting
+sed -i 's/^MAIL_TO=.*/MAIL_TO=/' .env.local; clr; t none-published
+\cp -f "$here/.github/f11/BaseEmailAction.php" $IC/lib/Core/Action/BaseEmailAction.php; clr; t none-corrected
+say "log: $(grep -hoE 'InformationCollection action [^"]{0,170}' var/log/*.log 2>/dev/null | sort | uniq -c | tr '\n' '|')"
+say "errors in the log: $(grep -hE '(CRITICAL|ERROR|"level_name":"(CRITICAL|ERROR))' var/log/*.log 2>/dev/null | grep -vE 'NotFoundHttpException|InformationCollection action' | sed -E 's/[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+/(address)/g' | cut -c1-330 | sort | uniq -c | sort -rn | head -5)"
+[ $fail = 0 ] && say "ALL OK" || { say "NOT OK"; tail -20 ../server.log | cut -c1-300; }; exit $fail

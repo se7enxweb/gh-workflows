@@ -1,0 +1,33 @@
+name: Forms of the 1.1 line
+
+on:
+    push:
+        branches: ['composer-answers']
+        paths: ['.github/workflows/f11.yml']
+
+permissions:
+    contents: read
+
+jobs:
+    forms:
+        name: line 1.1 forms, PHP ${{ matrix.php }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 75
+        strategy:
+            fail-fast: false
+            matrix:
+                php: ['8.3']
+        steps:
+            - uses: actions/checkout@v6
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, pdo_sqlite, sqlite3, soap, bcmath
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+                  coverage: none
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '20'
+            - run: corepack enable || npm install -g yarn@1
+            - run: bash .github/f11/f11.sh v1.1.0.22 a8b3b506728119e43b46ecc652f5cbf218139f45
