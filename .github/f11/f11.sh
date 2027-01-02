@@ -7,6 +7,8 @@ cd nexus
 printf 'APP_ENV=prod\nSERVER_ENVIRONMENT=dev\nAPP_SECRET=%s\nDATABASE_URL="sqlite:///%%kernel.project_dir%%/var/data_prod.db"\nMESSENGER_TRANSPORT_DSN=sync://\nMAILER_DSN=smtp://127.0.0.1:25\nMAIL_FROM=sender@example.com\nMAIL_TO=setting@example.com\n' "$(openssl rand -hex 32)" > .env.local
 sed -i -e "s/collected_info_sender: .*/collected_info_sender: '%env(MAIL_FROM)%'/" -e "s/collected_info_recipient: .*/collected_info_recipient: '%env(MAIL_TO)%'/" config/app/server/dev/app.yaml
 curl -fsSL -o data/sqlite/media_data.sql "https://raw.githubusercontent.com/se7enxweb/exponential-platform-nexus/$own/data/sqlite/media_data.sql" || { say "data FAILED"; exit 1; }
+# the project has a composer.lock; the change belongs to the version after 2.1.5.6
+step "site bundle 2.1.5.6" c composer update se7enxweb/site-bundle --no-interaction || exit 1
 step "exponential:install" c php bin/console exponential:install exponential-media --no-interaction || exit 1
 step "yarn install" c yarn install --non-interactive; step "site theme" c yarn build:prod; step "cache:clear" c php bin/console cache:clear || exit 1
 say "installed: $(c composer show 2>/dev/null | grep -E '^se7enxweb/(site-bundle|information-collection-bundle|synergy|ezplatform-site-api) ' | awk '{print $1" "$2}' | tr '\n' ',')"
@@ -21,7 +23,7 @@ c php -S 127.0.0.1:8080 -t public public/index.php > ../server.log 2>&1 &
 sleep 4
 t() { python3 "$here/.github/f11/f11.py" "$1" var/data_prod.db "$here/rcpt.txt" > ../t.txt 2>&1 || fail=1; while read -r l; do say "$1: $l"; done < ../t.txt; }
 clr() { c php bin/console cache:clear > /dev/null 2>&1; c php bin/console cache:pool:clear cache.app > /dev/null 2>&1; }
-t forms; t refuse
+t forms; t refuse; t more
 q() { sqlite3 -separator ' ' var/data_prod.db "$1"; }
 say "values of a form without a recipient: $(q "update ezcontentobject_attribute set data_text='',sort_key_string='' where contentclassattribute_id in (select id from ezcontentclass_attribute where identifier='recipient'); select changes()") rows emptied"
 clr; t setting

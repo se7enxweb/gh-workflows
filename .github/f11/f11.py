@@ -70,6 +70,32 @@ if mode=="refuse":
     no("hidden form",f"/info-collection/view-modal/{L}",404); no("hidden form",f"/info-collection/ajax-submit/{L}",404,d)
     q("update ezcontentobject_tree set is_invisible=0,is_hidden=0 where contentobject_id=?",L); clr(); s,b,_=v.go(f"/info-collection/view-modal/{L}"); ck(s==200 and forms(b),"the same form, visible again",s)
     s,b,_=v.go(f"/info-collection/view-modal/{L}/999999"); ck(s==200,"pop-up with an unknown page",s)
+if mode=="more":
+    import zlib
+    clr=lambda: (subprocess.run("php bin/console cache:clear && php bin/console cache:pool:clear cache.app",shell=True,capture_output=True))
+    L=lead[0]; words=lambda b: re.sub(r"\s+"," ",re.sub(r"<[^>]*>"," ",re.sub(r"(?s)<(script|style).*?</\1>","",b))).strip()
+    # without the token of the form
+    s,b,_=v.go(P[0]); f=forms(b)[0]; d=fill(f); tk=[k for k in d if "_token" in k]; print("token field in the form:",tk or "none"); a=at(re.match(r"<form[^>]*>",f).group(0),"action")
+    for text,ch in("without the token",lambda d:[d.pop(k) for k in tk]),("with a wrong token",lambda d:[d.__setitem__(k,"wrong") for k in tk]):
+        x=dict(d); ch(x); e,r=entries(),len(rc()); s,b,_=V().go(a,x,h=H); time.sleep(1); ck(s==200 and entries()==e and len(rc())==r and bool(forms(b)),"sent",text,"answer",s,"entries +%d"%(entries()-e),"form again" if forms(b) else "thank-you text")
+    # the general window shows no more than the content's own page
+    for t in("ng_article","ng_landing_page","ng_video","image","user"):
+        i=ids(t)[:1]
+        if not i: print("no content of type",t); continue
+        s,b,_=v.go(f"/view-modal/{i[0]}"); s2,b2,_=v.go(f"/view/content/{i[0]}/full/1"); w=[x for x in re.findall(r"\w{4,}",words(b)) if x.lower() not in words(b2).lower()]
+        print("window",t,s,len(words(b)),"characters, own page",s2,"words only in the window:",w[:8] or "none"); ck(s in(200,404) and not(s==200 and w),"window of",t)
+        x,y,_=v.go(f"/view-modal/{i[0]}?viewType=full&layout=1"); ck(x==s and words(y)==words(b),"the address cannot choose another view")
+    # a location id, and content from another subtree
+    n=q("select main_node_id from ezcontentobject_tree where contentobject_id=?",L)[0][0]; s,b,_=v.go(f"/info-collection/view-modal/{n}"); owner=q("select c.identifier from ezcontentobject o join ezcontentclass c on c.id=o.contentclass_id and c.version=0 where o.id=?",n)
+    print("location id of the form used as content id: answer",s,"that id is content of type",owner or "nothing"); ck(s==404 or (owner and owner[0][0] in("ng_contact_form","ng_job_application_form","ng_lead_form")),"a location id is not taken for the form")
+    for sa in("/fh_eng","/bold_eng"):
+        for i,t in(con[0],"contact form of the first site"),(L,"enquiry from Media"): print(sa,t,"window",v.go(f"{sa}/info-collection/view-modal/{i}")[0],"own page",v.go(f"{sa}/view/content/{i}/full/1")[0])
+    # a siteaccess the visitor may not enter
+    c=str(zlib.crc32(b"bold_eng")); g=q("select id,limitation_id from ezpolicy_limitation_value where value=?",c); print("rights that name the siteaccess:",len(g)); q("delete from ezpolicy_limitation_value where value=?",c); clr()
+    w=V(); s0,b0,_=w.go("/bold_eng/"); s,b,_=w.go(f"/bold_eng/info-collection/view-modal/{L}"); e=entries(); s1,b1,_=w.go(f"/bold_eng/info-collection/ajax-submit/{L}",d,h=H); s2,b2,_=w.go(f"/bold_eng/view-modal/{con[0]}")
+    ck(bool(g) and not forms(b) and not forms(b1) and not forms(b2) and entries()==e,"siteaccess without the right to enter: front page",s0,"window",s,"sending",s1,"general window",s2); print("first words:",words(b)[:90])
+    for i,l in g: q("insert into ezpolicy_limitation_value (id,limitation_id,value) values (?,?,?)",i,l,c)
+    clr()
 if mode=="setting":
     for p in P: send(v,p,1,["setting@example.com"],"no recipient in the form, from")
 if mode.startswith("none"):
