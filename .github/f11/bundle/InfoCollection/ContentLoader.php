@@ -22,9 +22,15 @@ final class ContentLoader
      */
     private $loadService;
 
-    public function __construct(LoadService $loadService)
+    /**
+     * @var bool
+     */
+    private $hasForms;
+
+    public function __construct(LoadService $loadService, bool $hasForms)
     {
         $this->loadService = $loadService;
+        $this->hasForms = $hasForms;
     }
 
     /**
@@ -54,6 +60,10 @@ final class ContentLoader
      */
     public function loadForm(int $contentId): Content
     {
+        if (!$this->hasForms) {
+            throw new NotFoundHttpException('Content not found.');
+        }
+
         $content = $this->loadContent($contentId);
 
         foreach ($content->contentInfo->innerContentType->getFieldDefinitions() as $fieldDefinition) {

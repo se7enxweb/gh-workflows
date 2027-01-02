@@ -89,7 +89,7 @@ final class EmailAction extends BaseEmailAction
      */
     private function getUploadedFiles(InformationCollected $event): array
     {
-        return UploadedFiles::inFields($event->getInformationCollectionStruct()->getFieldsData() ?? []);
+        return UploadedFiles::inFields($event->getInformationCollectionStruct()->getFieldsData());
     }
 
     private function addErrorToForm(InformationCollected $event): void

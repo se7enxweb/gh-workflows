@@ -11,7 +11,7 @@ use eZ\Publish\Core\FieldType\BinaryFile\Value as BinaryFileValue;
 use eZ\Publish\Core\MVC\ConfigResolverInterface;
 use eZ\Publish\Core\Repository\Values\ContentType\ContentType;
 use eZ\Publish\Core\Repository\Values\ContentType\FieldDefinition;
-use EzSystems\RepositoryForms\Data\Content\FieldData;
+use EzSystems\EzPlatformContentForms\Data\Content\FieldData;
 use Netgen\InformationCollection\API\Events;
 use Netgen\InformationCollection\API\Exception\MissingValueException;
 use Netgen\InformationCollection\API\Factory\EmailContentFactoryInterface;

@@ -143,12 +143,49 @@ if mode.startswith("file"):
         s0,b0,_=v.go(f"/info-collection/view-modal/{J}/2"); f=first(b0,"the job form"); d=fill(f); e,rr=entries(),len(rc()); s0,b0,_=v.go(at(re.match(r"<form[^>]*>",f).group(0),"action"),d,h=H); time.sleep(1)
         ck(s0==200 and entries()==e and len(rc())==rr and bool(forms(b0)),"without the required file: answer",s0,"entries +%d"%(entries()-e),"form again" if forms(b0) else "thank-you text","says:",re.findall(r"Value for required[^<]{0,90}",html.unescape(b0))[:3])
     e,rr,lg=entries(),len(rc()),logs(); b=send(v,P[0],1,["you@example.com"] if why in("good","off") else [],why+" form without a file, from"); ck(logs()-lg==(1 if why in("none","server") else 0),"its log lines +%d"%(logs()-lg))
+if mode=="rules":
+    import os,uuid
+    J=job[0]; MAIL=RC+".mail"; PDF=("application.pdf","application/pdf",b"%PDF-1.4 trial"); cols=lambda t:[x[1] for x in q(f"pragma table_info({t})")]
+    def copy(t,where,ch):
+        c=cols(t)
+        for row in q(f"select {','.join(c)} from {t} where {where}"):
+            n={**dict(zip(c,row)),**ch(dict(zip(c,row)))}; q(f"insert into {t} ({','.join(c)}) values ({','.join('?'*len(c))})",*[n[x] for x in c])
+    # one file may have 1 MB, and the job form gets a field for a number from 1 to 10
+    q("update ezcontentclass_attribute set data_int1=1 where identifier='sender_file_cv'"); src=q("select id,contentclass_id from ezcontentclass_attribute where identifier='sender_message' and contentclass_id=(select contentclass_id from ezcontentobject where id=?) and version=0",J)[0][0]
+    copy("ezcontentclass_attribute",f"id={src} and version=0",lambda o:{"id":900001,"identifier":"trial_number","data_type_string":"ezinteger","data_int1":1,"data_int2":10,"data_int3":None,"data_int4":3,"placement":99})
+    copy("ezcontentobject_attribute",f"contentobject_id={J} and contentclassattribute_id={src}",lambda o:{"id":o["id"]+900000,"contentclassattribute_id":900001,"data_type_string":"ezinteger","data_int":None,"data_text":None,"sort_key_int":0,"sort_key_string":""})
+    subprocess.run("php bin/console cache:clear && php bin/console cache:pool:clear cache.app",shell=True,capture_output=True)
+    def post(text,site="",change=None,files=None,wrong=None):
+        files={"sender_file_cv":PDF} if files is None else files; s,b,_=v.go(f"{site}/info-collection/view-modal/{J}/2"); f=first(b,"the job form"); d=fill(f); d={k:x for k,x in d.items() if "newsletter" not in k and "middle_name" not in k}
+        N={re.search(r"\[(\w+)\]",k).group(1):k for k in d if "[" in k}; d[N["trial_number"]]="5"
+        if change: change(d,N)
+        bd=uuid.uuid4().hex; o=b"".join(f'--{bd}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{x}\r\n'.encode() for k,x in d.items())
+        for n in [at(t,"name") for t in re.findall(r"<input\b[^>]*>",f) if at(t,"type")=="file"]:
+            fn,ct,c=next((x for k,x in files.items() if k in n),("","application/octet-stream",b"")); o+=f'--{bd}\r\nContent-Disposition: form-data; name="{n}"; filename="{fn}"\r\nContent-Type: {ct}\r\n\r\n'.encode()+c+b"\r\n"
+        o+=f"--{bd}--\r\n".encode(); e,rr=entries(),len(rc()); a=urllib.request.Request(urllib.parse.urljoin(B,at(re.match(r"<form[^>]*>",f).group(0),"action")),o,{**H,"Content-Type":"multipart/form-data; boundary="+bd})
+        try: a=v.o.open(a,timeout=240)
+        except urllib.error.HTTPError as x: a=x
+        s=a.code; b=a.read().decode("utf8","replace"); time.sleep(1); again=bool(forms(b)); got={}; ends=[x.start() for x in re.finditer(r'<div class="form-group',b)]+[len(b)]
+        for i,j in zip(ends,ends[1:]):
+            g=b[i:j]; u=re.search(r'(?s)<ul class="errors">(.*?)</ul>',g)
+            if u: got[re.match(r'<div class="form-group (?:file-group |form-check )?([\w-]+)',g).group(1).replace("-","_")]=[html.unescape(re.sub(r"<[^>]*>","",x)).strip() for x in re.findall(r"(?s)<li>(.*?)</li>",u.group(1))]
+        top=[html.unescape(re.sub(r"<[^>]*>","",x)).strip() for x in re.findall(r'(?s)<form[^>]*>\s*<ul class="errors">(.*?)</ul>',b)]
+        ok=(s==200 and again and entries()==e and len(rc())==rr and list(got)==[wrong] and not top) if wrong else (s==200 and not again and entries()-e==1 and len(rc())-rr==1)
+        ck(ok,(site or "/fh_eng"),text,"answer",s,"form again" if again else "thank-you text","entries +%d"%(entries()-e),"mails",len(rc())-rr,"errors at",got or "no field","on top",top or "none")
+    def put(k,x): return lambda d,N: d.__setitem__(N[k],x)
+    def no(k): return lambda d,N: d.pop(N[k],None)
+    for site in("","/bold_ger"):
+        post("correct form",site); post("without the address",site,put("sender_email",""),wrong="sender_email"); post("without the required file",site,files={},wrong="sender_file_cv")
+    post("first name missing",change=put("sender_first_name",""),wrong="sender_first_name"); post("wrong address",change=put("sender_email","not-an-address"),wrong="sender_email"); post("consent not ticked",change=no("gdpr_consent"),wrong="gdpr_consent")
+    post("file of 1.5 MB, 1 MB allowed",files={"sender_file_cv":("big.pdf","application/pdf",b"%PDF"+b"x"*1500000)},wrong="sender_file_cv"); post("file over the limit of PHP",files={"sender_file_cv":("big.pdf","application/pdf",b"%PDF"+b"x"*2500000)},wrong="sender_file_cv")
+    post("number too high",change=put("trial_number","99"),wrong="trial_number"); post("letters as number",change=put("trial_number","abc"),wrong="trial_number"); post("empty optional number",change=put("trial_number",""))
+    q("update ezcontentclass_attribute set data_int4=0 where id=900001"); subprocess.run("php bin/console cache:clear && php bin/console cache:pool:clear cache.app",shell=True,capture_output=True)
 if mode=="old":
     for p in("/",*P,f"/info-collection/view-modal/{lead[0]}"):
         s,b,_=v.go(p); F=forms(b); x=""
         if F:
             e=entries(); a=v.go(at(re.match(r"<form[^>]*>",F[0]).group(0),"action") or p,fill(F[0]),h=H); x=f"sending {a[0]} entries +{entries()-e}"
-        print(re.sub(r"\d+","N",p),"answer",s,"forms",len(F),x)
+        ck(s<500 and " 500 " not in x+" ",re.sub(r"\d+","N",p),"answer",s,"forms",len(F),x)
 if mode=="setting":
     for p in P: send(v,p,1,["setting@example.com"],"no recipient in the form, from")
 if mode.startswith("none"):

@@ -1,0 +1,4 @@
+Netgen\InformationCollection\API\Value\InformationCollectionStruct:
+    getters:
+        fieldsData:
+            - Valid: ~

@@ -267,7 +267,7 @@ class EmailDataFactory implements EmailContentFactoryInterface
     }
 
     /**
-     * @param \EzSystems\RepositoryForms\Data\Content\FieldData[] $collectedFields
+     * @param \EzSystems\EzPlatformContentForms\Data\Content\FieldData[] $collectedFields
      *
      * @return \eZ\Publish\Core\FieldType\Value[] the files the visitor has uploaded
      */

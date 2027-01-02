@@ -142,6 +142,7 @@ services:
         class: Netgen\Bundle\SiteBundle\InfoCollection\ContentLoader
         arguments:
             - "@netgen.ezplatform_site.load_service"
+            - "%ngsite.info_collection.available%"
 
     ngsite.info_collection.content_renderer:
         class: Netgen\Bundle\SiteBundle\InfoCollection\ContentRenderer

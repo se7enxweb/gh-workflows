@@ -15,7 +15,7 @@ final class UploadedFiles
     /**
      * A field without an upload has an empty value or the default one of its content type: neither has the path of an upload.
      *
-     * @param \EzSystems\RepositoryForms\Data\Content\FieldData[] $fields
+     * @param \EzSystems\EzPlatformContentForms\Data\Content\FieldData[] $fields
      *
      * @return \eZ\Publish\Core\FieldType\Value[]
      */
