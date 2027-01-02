@@ -15,7 +15,15 @@ say "installed: $(c composer show 2>/dev/null | grep -E '^se7enxweb/(site-bundle
 dump() { c php bin/console debug:router --format=json > "$here/r-$1.json" 2>/dev/null; c php bin/console debug:container --format=json > "$here/c-$1.json" 2>/dev/null; }
 dump before
 SB=vendor/se7enxweb/site-bundle; IC=vendor/se7enxweb/information-collection-bundle
-\cp -rf "$here/.github/f11/bundle/." $SB/bundle/; \cp -f "$here/.github/f11/InformationCollectionMapper.php" $IC/bundle/EzPlatform/RepositoryForms/InformationCollectionMapper.php; c composer dump-autoload > /dev/null 2>&1
+\cp -rf "$here/.github/f11/bundle/." $SB/bundle/; \cp -rf "$here/.github/f11/ic/." $IC/;
+# only here: Symfony logs exceptions but no PHP errors, so write both to a file and hand them on unchanged
+K=$(find vendor -path "*HttpKernel/HttpKernel.php" -not -path "*/Tests/*" | head -1); python3 - "$K" "$here/thrown.txt" <<'EOF'
+import sys
+p,o=sys.argv[1:]; s=open(p).read(); a="        } catch (\\Exception $e) {\n"; assert a in s and s.index(a)>s.index("function handle("),"HttpKernel"
+s=s.replace(a,"        } catch (\\Throwable $e) {\n            for ($x = $e; $x; $x = $x->getPrevious()) { @file_put_contents('%s', get_class($x).': '.$x->getMessage().' at '.basename($x->getFile()).':'.$x->getLine().\"\\n\", FILE_APPEND); }\n            if (!$e instanceof \\Exception) { throw $e; }\n" % o,1); open(p,"w").write(s)
+EOF
+php -l "$K" | grep -q "^No syntax" && say "trial writes what is thrown" || { say "HttpKernel FAILED"; exit 1; }
+ c composer dump-autoload > /dev/null 2>&1
 step "cache:clear with the change" c php bin/console cache:clear || exit 1
 dump after; python3 "$here/.github/f11/diff.py" "$here" templates config > ../t.txt 2>&1 || fail=1; while read -r l; do say "$l"; done < ../t.txt
 sudo python3 "$here/.github/sink2.py" "$here/rcpt.txt" > "$here/sink.txt" 2>&1 &
@@ -27,8 +35,9 @@ t forms; t refuse; t more
 q() { sqlite3 -separator ' ' var/data_prod.db "$1"; }
 say "values of a form without a recipient: $(q "update ezcontentobject_attribute set data_text='',sort_key_string='' where contentclassattribute_id in (select id from ezcontentclass_attribute where identifier='recipient'); select changes()") rows emptied"
 clr; t setting
-sed -i 's/^MAIL_TO=.*/MAIL_TO=/' .env.local; clr; t none-published
-\cp -f "$here/.github/f11/BaseEmailAction.php" $IC/lib/Core/Action/BaseEmailAction.php; clr; t none-corrected
+sed -i 's/^MAIL_TO=.*/MAIL_TO=/' .env.local; clr; t none
+sed -i -e 's/^MAIL_TO=.*/MAIL_TO=setting@example.com/' -e 's/^MAILER_DSN=.*/MAILER_DSN=smtp:\/\/127.0.0.1:1/' .env.local; clr; t none-server
 say "log: $(grep -hoE 'InformationCollection action [^"]{0,170}' var/log/*.log 2>/dev/null | sort | uniq -c | tr '\n' '|')"
 for l in ../server.log var/log/*.log; do grep -hE '"level_name":"(CRITICAL|ERROR|ALERT)|PHP Fatal' $l 2>/dev/null | grep -v NotFoundHttpException | sed -E 's/[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+/(address)/g' | cut -c1-900 | sed -E 's/"datetime".*//' | sort | uniq -c | sort -rn | head -6 | while read -r x; do say "errors in $(basename $l): $x"; done; done
+grep -v NotFoundHttpException "$here/thrown.txt" 2>/dev/null | sed -E 's/[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+/(address)/g; s/[0-9]{3,}/N/g' | cut -c1-400 | sort | uniq -c | sort -rn | head -12 | while read -r x; do say "thrown: $x"; done
 [ $fail = 0 ] && say "ALL OK" || { say "NOT OK"; tail -20 ../server.log | cut -c1-300; }; exit $fail

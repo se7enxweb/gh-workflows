@@ -1,4 +1,4 @@
-name: Forms of the 1.1 line, fourth trial
+name: Forms of the 1.1 line, fifth trial
 
 on:
     push:
@@ -26,6 +26,9 @@ jobs:
                   ini-values: memory_limit=-1, date.timezone=UTC
                   tools: composer:v2
                   coverage: none
+            # setup-php switches it off for its own tools
+            - name: Keep the security check of Composer on
+              run: echo COMPOSER_NO_AUDIT=0 >> "$GITHUB_ENV"
             - uses: actions/setup-node@v6
               with:
                   node-version: '20'
