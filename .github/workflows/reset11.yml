@@ -25,6 +25,6 @@ jobs:
                   tools: composer:v2
             - uses: actions/setup-node@v4
               with:
-                  node-version: '24'
+                  node-version: '20'
             - run: corepack enable || npm install -g yarn@1
             - run: bash .github/reset11.sh v1.1.0.22
