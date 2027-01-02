@@ -23,6 +23,6 @@ for kind,i,node in q:
     r=c.execute("select a.identifier,f.version,f.language_code,f.data_text,f.sort_key_string from {f} f join {d} a on a.id=f.{ai} and a.{s}=0 where f.contentobject_id=? and a.identifier in('recipient','sender','cc','bcc')".format(**N),(i,)).fetchall()
     v={ex(x) for l in r for x in l[3:] if x and "@" in x}; rec=[l for l in r if l[0]=="recipient"]; print(kind,i,"recipient fields",len(rec),"values",", ".join(sorted(v)) or "none"); bad|= "NOT AN EXAMPLE" in v or (bool(rec) and v!={"you@example.com"})
     for p in(f"/view/content/{i}/full/1/{node}",f"/content/location/{node}"):
-        s,u,b=get(p); F=[f for f in re.findall(r"<form.*?</form>",b,re.S) if "_token" in f]; print("   ",p,s,"at",u,"title",(re.findall(r"<title>([^<]*)",b) or ["-"])[0].strip()[:60],"forms",len(F),"fields",sum(len(re.findall(r"<(?:input|textarea|select)\b",f)) for f in F))
+        s,u,b=get(p); A=re.findall(r"<form.*?</form>",b,re.S); F=[f for f in A if "js-form-embed" in f or "info_collection" in f or re.search(r"name=\"[^\"]*sender",f)]; print("   ",p,s,"at",u,"title",(re.findall(r"<title>([^<]*)",b) or ["-"])[0].strip()[:60],"forms",len(F),"of",len(A),"form tags, form-wrapper",b.count("form-wrapper"),"layout blocks",b.count("ngl-"),"fields",sum(len(re.findall(r"<(?:input|textarea|select)\b",f)) for f in F))
         if s==200 and F: shown+=1; break
 print("forms shown:",shown,"of",len(q)); bad|= not q or shown==0; sys.exit(bool(bad))
