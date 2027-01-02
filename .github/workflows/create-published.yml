@@ -1,0 +1,37 @@
+name: Create project from Packagist
+
+# Creates new projects from two published versions, with the command of their release notes.
+
+on:
+    push:
+        branches: ['composer-answers']
+
+permissions:
+    contents: read
+
+jobs:
+    create:
+        name: ${{ matrix.line }}, PHP ${{ matrix.php }}
+        runs-on: ubuntu-22.04
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                line: ['1.0.0.19', 'v2.5.0.15']
+                php: ['8.3']
+        env:
+            COMPOSER_NO_AUDIT: 0
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, fileinfo, sodium, pdo_mysql, mysqli, pdo_sqlite, sqlite3
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ matrix.line == '1.0.0.19' && '20' || '22' }}
+            - run: corepack enable || npm install -g yarn@1
+            - run: bash .github/create-published.sh ${{ matrix.line }}
