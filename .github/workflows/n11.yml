@@ -1,0 +1,33 @@
+name: Nexus 1.1, packages and the steps of the README
+
+on:
+    push:
+        branches: ['composer-answers']
+        paths: ['.github/workflows/n11.yml']
+
+permissions:
+    contents: read
+
+jobs:
+    readme:
+        name: nexus 1.1 readme, PHP ${{ matrix.php }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 75
+        strategy:
+            fail-fast: false
+            matrix:
+                php: ['8.0', '8.3', '8.5']
+        steps:
+            - uses: actions/checkout@v6
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, sockets, zip, pdo_sqlite, sqlite3
+                  ini-file: development
+                  tools: composer:v2
+                  coverage: none
+            # setup-php switches it off for its own tools
+            - name: Keep the security check of Composer on
+              run: echo COMPOSER_NO_AUDIT=0 >> "$GITHUB_ENV"
+            - run: bash .github/n11/n11.sh ${{ matrix.php }}
+# trial 1
