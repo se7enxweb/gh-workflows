@@ -50,7 +50,7 @@ run() { CASE=$1 want=$2; c php bin/console cache:clear > ../step.txt 2>&1 || say
 W="contentobject_id in (196,1390) and contentclassattribute_id in (646,1386)"; S="contentobject_id=196 and contentclassattribute_id=643"
 say "$DB: empty subjects of the second form: $(q "select count(*) from ezcontentobject_attribute where $S and data_text=''")"
 # the candidate's log handler, sent along until it is in the candidate itself
-\cp -f "$here/.github/config_prod.yml" app/config/config_prod.yml
+\cp -f "$here/.github/config_prod.yml" app/config/prod/config.yml
 # 1. the bundle as published, the subject filled in the demo data
 q "update ezcontentobject_attribute set data_text='Form test',sort_key_string='form test' where $S"; run "published bundle, subject in the data" "2 you@example.com;"
 # 2. the corrected bundle and an empty subject

@@ -1,6 +1,7 @@
 imports:
-    - { resource: config.yml }
-    - { resource: ezplatform_prod.yml }
+    - { resource: ../config.yml }
+    - { resource: ../sentry.yml }
+    - { resource: ezplatform.yml }
 
 # Example below would make sure some of the symfony caches are written to apc / redis instead of disk
 # Make sure to verify if cache clearing is done as you expect when doing such changes.
@@ -19,7 +20,6 @@ imports:
 #            type: redis
 #            host:
 #            port:
-
 
 monolog:
     handlers:
