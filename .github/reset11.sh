@@ -7,6 +7,7 @@ step "create-project" c composer create-project "se7enxweb/exponential-platform-
 cd nexus; printf 'APP_ENV=prod\nSERVER_ENVIRONMENT=dev\nAPP_SECRET=%s\nDATABASE_URL="sqlite:///%%kernel.project_dir%%/var/data_%%kernel.environment%%.db"\nMESSENGER_TRANSPORT_DSN=sync://\nMAILER_URL=smtp://127.0.0.1:25\nMAILER_DSN=smtp://127.0.0.1:25\n' "$(openssl rand -hex 32)" > .env.local
 step "exponential:install" c php bin/console exponential:install exponential-media --no-interaction || exit 1
 step "yarn install" c yarn install --non-interactive; step "theme" c yarn build:prod; step "translations" c php bin/console bazinga:js-translation:dump public/assets --merge-domains; step "yarn ez" c yarn ez
+sed -i "s/^swiftmailer:/swiftmailer:\n    sender_address: 'sender@example.com'/" config/packages/swiftmailer.yaml; say "sender set: $(grep -c "^    sender_address: 'sender@example.com'" config/packages/swiftmailer.yaml)"
 sudo python3 "$here/.github/sink2.py" "$here/rcpt.txt" > "$here/sink.txt" 2>&1 &
 db=$(ls var/data_prod.db) || exit 1; sqlite3 "$db" "update ezuser set email='you@example.com' where login='admin'"; cp "$db" "$here/start.db"
 f=vendor/se7enxweb/admin-ui-bundle/bundle/EventListener/SecurityListener.php; cp "$f" "$here/published.php"

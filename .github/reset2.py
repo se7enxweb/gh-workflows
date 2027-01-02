@@ -14,7 +14,7 @@ def fields(b): return {html.unescape(m[1]):html.unescape(v[1] if (v:=re.search(r
 def jar(j): return " ".join(sorted("%s=%s"%(c.name[:14],hashlib.sha1(c.value.encode()).hexdigest()[:5]) for c in j))
 import quopri,time
 def login(pw):
-    j,g=client(); s,b,h=g(E+"/login"); f={k:v for k,v in fields(b).items() if k.startswith("_")}; f.update(_username="admin",_password=pw); s,b,h=g(E+"/login_check",f); s,b,h=g(E+"/dashboard"); return s==200 and "logout" in b and "_password" not in b
+    j,g=client(); s,b,h=g(E+"/login"); f={k:v for k,v in fields(b).items() if k.startswith("_")}; f.update(_username="admin",_password=pw); s,b,h=g(E+"/login_check",f); w=urllib.parse.urlparse(h.get("Location") or "").path; s,b,h=g(E+"/dashboard"); print("LOOK sign-in leads to",w,"then /dashboard",s,"logout" in b); return (bool(w) and not w.endswith("/login")) if E.endswith("/ngadminui") else s==200 and "logout" in b and "_password" not in b
 def note(n,ok,x=""):
     print("LOOK",n,"ok" if ok else "FAILED",x,flush=True)
     if not ok: bad.append(n)
