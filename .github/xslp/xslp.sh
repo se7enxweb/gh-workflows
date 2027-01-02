@@ -57,8 +57,19 @@ open_pages() { # state
 }
 ring() { serve; c php bin/console fos:httpcache:invalidate:tag ez-all; local r=$?; stop; tail -3 "$here/srv/access.log"; return $r; }
 clear() { step "$1: cache:clear" c php bin/console cache:clear; }
-python3 "$t/put.py" "$db" only-the-addresses > "$here/urls.txt" 2> /dev/null; clear "untouched demo"; open_pages "untouched demo"
-python3 "$t/put.py" "$db" > "$here/urls.txt" 2> "$here/put.txt" || { say "put FAILED"; cat "$here/put.txt"; exit 1; }; while read -r x; do say "$x"; done < "$here/put.txt"
+clear "untouched demo"; CH=
+if [ $l = 1.9.x ]; then
+    python3 "$t/put.py" "$db" visitor-addresses > "$here/cand.txt" 2> "$here/put.txt" || cat "$here/put.txt"; say "addresses to try: $(wc -l < "$here/cand.txt"), $(head -2 "$here/cand.txt" | tr '\n' ' ')"
+    serve; : > "$here/chosen.txt"; n=0
+    while read -r o x u; do
+        [ "$(wc -l < "$here/chosen.txt")" = 2 ] && break; grep -q "^$o " "$here/chosen.txt" && continue; n=$((n+1)); [ $n -gt 60 ] && break
+        code=$(curl -s -L -m 240 -o "$here/p.html" -w '%{http_code}' "http://127.0.0.1:8080$u"); echo "$code $u" >> "$here/tried.txt"; [ "$code" = 200 ] && echo "$o $x $u" >> "$here/chosen.txt"
+    done < "$here/cand.txt"; stop
+    say "tried: $(cut -d' ' -f1 "$here/tried.txt" | sort | uniq -c | tr -s ' \n' ' '), chosen: $(tr '\n' ';' < "$here/chosen.txt")"; [ "$(wc -l < "$here/chosen.txt")" = 2 ] || { say "no two pages"; exit 1; }
+    awk '{print (NR==1?"first":"second"), $3}' "$here/chosen.txt" > "$here/urls.txt"; CH=$here/chosen.txt
+else python3 "$t/put.py" "$db" only-the-addresses > "$here/urls.txt" 2> /dev/null; fi
+open_pages "untouched demo"
+python3 "$t/put.py" "$db" $CH > "$here/urls.txt" 2> "$here/put.txt" || { say "put FAILED"; cat "$here/put.txt"; exit 1; }; while read -r x; do say "$x"; done < "$here/put.txt"
 samples() { [ -f app/config/trial.yml ] || return 0; c php "$t/cmp.php" "$t/samples" "$here/$1.json" > "$here/cmp.txt" 2>&1 && say "$1: samples stored" || { say "$1: samples FAILED"; tail -5 "$here/cmp.txt" | cut -c1-400; }; }
 clear "as published"; say "as published: $(composer show se7enxweb/$P | grep ^versions)"; samples before
 say "layout rules on: $(python3 "$t/rules.py" "$db" 0)"; clear "no layout"; open_pages "as published, no layout"

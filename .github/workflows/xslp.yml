@@ -39,4 +39,4 @@ jobs:
             - run: sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick nginx-light > /dev/null; command -v convert nginx; ls /usr/sbin/php* /usr/bin/php*
             - run: corepack enable || npm install -g yarn@1
             - run: bash .github/xslp/xslp.sh ${{ matrix.v }} ${{ matrix.env }} ${{ matrix.type }}
-# trial 5
+# trial 6
