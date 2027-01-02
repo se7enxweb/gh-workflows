@@ -118,7 +118,7 @@ class SecurityListener implements EventSubscriberInterface
         }
 
         // The pages for a forgotten password are made for visitors who cannot sign in.
-        if (preg_match('#^(/[^/]+)?/user/(forgot-password(/login|/migration)?|reset-password/[^/]+)$#D', $pathInfo)) {
+        if (preg_match('#^(/[^/\s]+)?/user/(forgot-password(/login|/migration)?|reset-password/[^/\s]+)$#D', $pathInfo)) {
             return;
         }
 
