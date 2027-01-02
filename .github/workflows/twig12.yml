@@ -3,7 +3,8 @@ name: Templates in debug mode
 # Compiles and loads all templates of a new project in debug mode, as created and after composer update.
 
 on:
-    workflow_dispatch:
+    push:
+        branches: ['composer-answers']
 
 permissions:
     contents: read
