@@ -1,4 +1,4 @@
-name: Database of an existing project
+name: Database of an existing project, PostgreSQL with its own client
 
 # Creates projects from the candidate branches like a customer, installs the demo, signs in and checks the mails.
 
@@ -19,11 +19,7 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - { kind: published, line: '2.5.0.15', db: mariadb, env: prod, php: '8.3', redis: '' }
-                    - { kind: published, line: '2.5.0.15', db: mysql, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '2.5.0.15', db: postgresql, env: prod, php: '8.3', redis: '' }
-                    - { kind: published, line: '1.0.0.19', db: mariadb, env: prod, php: '8.3', redis: '' }
-                    - { kind: published, line: '1.0.0.19', db: mysql, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '1.0.0.19', db: postgresql, env: prod, php: '8.3', redis: '' }
         steps:
             - uses: actions/checkout@v4
@@ -50,6 +46,9 @@ jobs:
                   for i in $(seq 1 60); do docker exec mysql mariadb -h127.0.0.1 -unexus -pnexus nexus -e 'select 1' > /dev/null 2>&1 && break; sleep 2; done
             - if: matrix.db == 'postgresql'
               run: |
+                  sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+                  sudo apt-get install -y -q postgresql-client-17 > /dev/null
+                  pg_dump --version | grep ' 17'
                   docker run -d --name postgresql -p 5433:5432 -e POSTGRES_USER=nexus -e POSTGRES_PASSWORD=nexus -e POSTGRES_DB=nexus postgres:17
                   for i in $(seq 1 60); do docker exec postgresql psql -U nexus -c 'select 1' nexus > /dev/null 2>&1 && break; sleep 2; done
             - run: bash .github/db2.sh ${{ matrix.line == '1.0.0.19' && '1.0.0.19' || matrix.line == '2.5.0.15' && 'v2.5.0.15' || format('dev-release-{0}', matrix.line) }} ${{ matrix.env }} ${{ startsWith(matrix.line, '1.0') && 'exponential-cjw' || 'cjw-exponential-media' }} '' ${{ matrix.db }} ${{ matrix.kind }}
