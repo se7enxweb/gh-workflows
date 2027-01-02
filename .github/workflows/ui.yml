@@ -1,7 +1,8 @@
 name: Sign-in listener of the administration
 
 on:
-    workflow_dispatch:
+    push:
+        branches: ['composer-answers']
 
 permissions:
     contents: read

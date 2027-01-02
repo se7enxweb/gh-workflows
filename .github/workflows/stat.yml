@@ -3,8 +3,7 @@ name: The statistics switched off
 # Compares the ways to switch the statistics extension off, in a new project.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read

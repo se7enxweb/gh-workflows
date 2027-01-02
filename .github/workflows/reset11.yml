@@ -1,0 +1,30 @@
+name: A new password by mail, 1.1
+
+# Tries the mail for a forgotten password to the end, in a new project.
+
+on:
+    push:
+        branches: ['composer-answers']
+
+permissions:
+    contents: read
+
+jobs:
+    create:
+        name: 1.1.0.22, PHP 8.3
+        runs-on: ubuntu-22.04
+        timeout-minutes: 60
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.3'
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, fileinfo, sodium, pdo_mysql, mysqli, pdo_sqlite, sqlite3
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '24'
+            - run: corepack enable || npm install -g yarn@1
+            - run: bash .github/reset11.sh v1.1.0.22
