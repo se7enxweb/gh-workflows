@@ -3,7 +3,8 @@ name: Demo data of the lines
 # Creates a project of each line with the corrected demo data and looks at the forms.
 
 on:
-    workflow_dispatch:
+    push:
+        branches: ['composer-answers']
 
 permissions:
     contents: read
