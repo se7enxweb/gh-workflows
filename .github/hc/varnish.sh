@@ -7,7 +7,7 @@ C="php bin/console"; say "PHP $(php -r 'echo PHP_VERSION;'), COMPOSER_NO_AUDIT=$
 # ---- Varnish 6.0 with the rules the bundle ships; only the port of the web server is another one
 must composer create-project "se7enxweb/exponential-platform-nexus:$V" project --no-progress --no-scripts; cd project
 mkdir "$O/vcl"; cp vendor/se7enxweb/ezplatform-http-cache/docs/varnish/vcl/*.vcl "$O/vcl/"; sed -i 's/\.port = "80"/.port = "8080"/' "$O/vcl/parameters.vcl"
-IMG=; for base in ubuntu:22.04 debian:11 debian:10; do  # Varnish with the xkey module; the first one that takes the rules as they are
+IMG=; for base in debian:11 debian:10; do  # Varnish with the xkey module; the first one that takes the rules as they are
   { echo "FROM $base"; [ "$base" = debian:10 ] && echo "RUN sed -i -e 's/deb.debian.org/archive.debian.org/;s/security.debian.org/archive.debian.org/' -e '/-updates/d' /etc/apt/sources.list"; echo "RUN apt-get update && apt-get install -y --no-install-recommends varnish varnish-modules"; } > "$O/Dockerfile"
   docker build -q -t "v-${base/:/-}" - < "$O/Dockerfile" > "$O/x" 2>&1 || { echo "$base: no image"; tail -5 "$O/x"; continue; }
   docker run --rm -v "$O/vcl:/etc/varnish:ro" "v-${base/:/-}" varnishd -C -f /etc/varnish/varnish5.vcl > /dev/null 2> "$O/x" && { IMG="v-${base/:/-}"; break; }; say "$base does not take the rules: $(grep -vE '^ *$' "$O/x" | head -4 | tr '\n' ' ' | cut -c1-250)"
@@ -19,6 +19,7 @@ docker exec varnish varnishlog -g request -q 'ReqMethod ne "GET" and ReqMethod n
 # ---- the project, steps of the guide
 export SYMFONY_ENV=prod SYMFONY_DEBUG=0 SYMFONY_SECRET=$(openssl rand -hex 32) DATABASE_DRIVER=pdo_sqlite DATABASE_CHARSET=utf8 DATABASE_VERSION=3.37
 cp app/config/parameters.yml.dist app/config/parameters.yml
+which convert || sudo apt-get install -y imagemagick > /dev/null 2>&1
 must $C cache:clear; must $C assets:install web --symlink --relative; must $C ezpublish:legacy:assets_install --symlink --relative; must $C ezpublish:legacybundles:install_extensions --relative
 must $C ngsite:symlink:project; must $C ngsite:symlink:legacy; must $C ezpublish:legacy:script bin/php/ezpgenerateautoloads.php
 [ -e ezpublish_legacy/extension/app ] || ln -s ../../src/AppBundle/ezpublish_legacy/extension/app ezpublish_legacy/extension/app

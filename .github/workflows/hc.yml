@@ -1,6 +1,6 @@
 name: FOSHttpCache 1.4 on PHP 8
 
-# trial 2
+# trial 3
 on:
     push:
         branches: ['composer-answers']
@@ -12,7 +12,7 @@ permissions:
 jobs:
     varnish:
         name: http cache varnish, Nexus ${{ matrix.version }}
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-22.04
         timeout-minutes: 75
         strategy:
             fail-fast: false
