@@ -7,7 +7,12 @@ C="php bin/console"; say "PHP $(php -r 'echo PHP_VERSION;'), COMPOSER_NO_AUDIT=$
 # ---- Varnish 6.0 with the rules the bundle ships; only the port of the web server is another one
 must composer create-project "se7enxweb/exponential-platform-nexus:$V" project --no-progress --no-scripts; cd project
 mkdir "$O/vcl"; cp vendor/se7enxweb/ezplatform-http-cache/docs/varnish/vcl/*.vcl "$O/vcl/"; sed -i 's/\.port = "80"/.port = "8080"/' "$O/vcl/parameters.vcl"
-docker run -d --name varnish --network host -v "$O/vcl:/etc/varnish:ro" --entrypoint varnishd varnish:6.0 -F -a 127.0.0.1:6081 -T none -f /etc/varnish/varnish5.vcl -s malloc,256m -p http_resp_hdr_len=32k -p http_resp_size=128k -p http_req_hdr_len=32k -p http_req_size=128k > /dev/null || { say "no Varnish"; exit 1; }
+IMG=; for base in ubuntu:22.04 debian:11 debian:10; do  # Varnish with the xkey module; the first one that takes the rules as they are
+  { echo "FROM $base"; [ "$base" = debian:10 ] && echo "RUN sed -i -e 's/deb.debian.org/archive.debian.org/;s/security.debian.org/archive.debian.org/' -e '/-updates/d' /etc/apt/sources.list"; echo "RUN apt-get update && apt-get install -y --no-install-recommends varnish varnish-modules"; } > "$O/Dockerfile"
+  docker build -q -t "v-${base/:/-}" - < "$O/Dockerfile" > "$O/x" 2>&1 || { echo "$base: no image"; tail -5 "$O/x"; continue; }
+  docker run --rm -v "$O/vcl:/etc/varnish:ro" "v-${base/:/-}" varnishd -C -f /etc/varnish/varnish5.vcl > /dev/null 2> "$O/x" && { IMG="v-${base/:/-}"; break; }; say "$base does not take the rules: $(grep -vE '^ *$' "$O/x" | head -4 | tr '\n' ' ' | cut -c1-250)"
+done; [ -n "$IMG" ] || exit 1
+docker run -d --name varnish --network host -v "$O/vcl:/etc/varnish:ro" "$IMG" varnishd -F -a 127.0.0.1:6081 -T none -f /etc/varnish/varnish5.vcl -s malloc,256m -p http_resp_hdr_len=32k -p http_resp_size=128k -p http_req_hdr_len=32k -p http_req_size=128k > /dev/null || { say "no Varnish"; exit 1; }
 sleep 5; docker ps --format '{{.Names}} {{.Status}}' | grep -q '^varnish Up' || { say "Varnish does not run"; docker logs varnish 2>&1 | tail -30; exit 1; }
 say "$(docker exec varnish varnishd -V 2>&1 | head -1)"
 docker exec varnish varnishlog -g request -q 'ReqMethod ne "GET" and ReqMethod ne "POST"' -i Begin,ReqMethod,ReqURL,ReqHeader,RespStatus,RespReason > "$O/purges" 2>/dev/null &
