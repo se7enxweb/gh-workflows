@@ -16,10 +16,11 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                v: [v1.1.0.22]
+                v: [1.0.0.19, v2.5.0.15]
                 env: [prod, dev]
                 include:
-                    - { v: v1.1.0.22, type: exponential-media, node: '20' }
+                    - { v: 1.0.0.19, type: exponential-cjw, node: '20' }
+                    - { v: v2.5.0.15, type: cjw-exponential-media, node: '22' }
         steps:
             - uses: actions/checkout@v6
             - uses: shivammathur/setup-php@v2
@@ -38,4 +39,4 @@ jobs:
             - run: sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick nginx-light > /dev/null; command -v convert nginx; ls /usr/sbin/php* /usr/bin/php*
             - run: corepack enable || npm install -g yarn@1
             - run: bash .github/xslp/xslp.sh ${{ matrix.v }} ${{ matrix.env }} ${{ matrix.type }}
-# trial 4
+# trial 5

@@ -4,8 +4,11 @@ set -u; here=$PWD; v=$1 env=$2 t=$here/.github/xslp; case $v in v1.1*) l=2.x wan
 say() { echo "@@@ $v $env|$*"; }; SE=; DBE=; [ $l = 1.9.x ] && { DBE=pdo_sqlite; SE=$env; }
 c() { env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 DISABLE_V8_COMPILE_CACHE=1 NODE_OPTIONS=--openssl-legacy-provider ${SE:+SYMFONY_ENV=$SE} ${DBE:+DATABASE_DRIVER=$DBE} "$@"; }
 step() { local n=$1; shift; if "$@" > "$here/step.txt" 2>&1 < /dev/null; then say "$n: ok"; else say "$n: FAILED"; tail -40 "$here/step.txt" | cut -c1-500; return 1; fi; }
-step "create-project" c composer create-project "se7enxweb/exponential-platform-nexus:$v" nexus || exit 1
-cd nexus
+if [ $l = 1.9.x ] && [ "$env" = dev ]; then # the documented way to finish a project that stopped at the Redis client
+    step "create-project, stops at the Redis client" c composer create-project "se7enxweb/exponential-platform-nexus:$v" nexus
+    cd nexus || exit 1; sed -i 's/^\( *profiler_storage_driver:\).*/\1 phpredis/' app/config/default_parameters.yml; sed -i 's/^\( *\)alias: symfony_profiler$/&\n\1logging: false/' app/config/dev/config.yml
+    grep -A8 "^snc_redis" app/config/dev/config.yml; step "composer install" c composer install || exit 1
+else step "create-project" c composer create-project "se7enxweb/exponential-platform-nexus:$v" nexus || exit 1; cd nexus; fi
 if [ $l = 1.9.x ]; then
     web=web front=web/app.php
     sed -i -e 's/env(DATABASE_DRIVER): .*/env(DATABASE_DRIVER): pdo_sqlite/' -e 's/env(DATABASE_CHARSET): .*/env(DATABASE_CHARSET): utf8/' -e 's/env(DATABASE_VERSION): .*/env(DATABASE_VERSION): "3.37"/' -e "s/env(SYMFONY_SECRET): .*/env(SYMFONY_SECRET): $(openssl rand -hex 32)/" app/config/parameters.yml
@@ -17,7 +20,7 @@ else
     step "exponential:install" c php bin/console exponential:install "$3" --no-interaction || exit 1
 fi
 step "yarn install" c yarn install --non-interactive; step "site theme" c yarn "build:$env"
-db=$(ls var/data_"$env".db) || exit 1; python3 "$t/put.py" "$db" > "$here/urls.txt" 2> "$here/put.txt" || { say "put FAILED"; cat "$here/put.txt"; exit 1; }; say "$(head -1 "$here/put.txt")"
+db=$(ls var/data_"$env".db) || exit 1; 
 if [ $l = 1.9.x ] && [ "$env" = prod ]; then
     printf 'services:\n    trial.html5: { alias: ezpublish.fieldType.ezxmltext.converter.html5, public: true }\n' > app/config/trial.yml
     sed -i '0,/^imports:/s//imports:\n    - { resource: trial.yml }/' app/config/config.yml
@@ -46,13 +49,16 @@ open_pages() { # state
     while read -r k u; do
         code=$(curl -s -L -m 240 -D "$here/h.txt" -o "$here/p.html" -w '%{http_code}' "http://127.0.0.1:8080$u")
         say "$n, $k text: $code, heading $(grep -c Trialheading "$here/p.html"), text $(grep -cE 'Trialtext|Trialbroken' "$here/p.html"), bold $(grep -c '<strong>bold</strong>' "$here/p.html"), list $(grep -c Triallist "$here/p.html"), cell $(grep -c Trialcell "$here/p.html"), layout $(grep -c 'ngl-block' "$here/p.html"), cache $(grep -iE '^(x-symfony-cache|age):' "$here/h.txt" | tr -d '\r' | tr '\n' ' '), title $(grep -oiE '<title>[^<]{0,150}' "$here/p.html" | head -1 | cut -c8-)"
+        [ $l = 1.9.x ] && [ "$env" = dev ] && [ "$code" = 500 ] && python3 "$t/trace.py" "$here/p.html" | while IFS= read -r x; do say "$n, $k: $x"; done
         case $n in own*|*old*) say "$n, $k: $(tr '\n' ' ' < "$here/p.html" | grep -oE '.{60}Trialheading.{200}' | head -1)" ;; esac
     done < "$here/urls.txt"
-    stop
+    stop; grep -hE "Fatal|memory|exited|Warning|upstream" "$here"/srv/{fpm.log,fpm.out,nginx.log} 2>/dev/null | sort | uniq -c | sort -rn | head -4 | cut -c1-400 | while read -r x; do say "$n, server: $x"; done; \rm -f "$here"/srv/{fpm,nginx}.log
     log | tail -n +"$(( $(cat "$here/before") + 1 ))" | grep -E 'CRITICAL|ERROR|WARNING' | sed -E 's/^\[[^]]*\] //; s#/home/runner/work/gh-workflows/gh-workflows/##g' | cut -c1-460 | sort | uniq -c | sort -rn | head -6 | while read -r x; do say "$n, log: $x"; done
 }
 ring() { serve; c php bin/console fos:httpcache:invalidate:tag ez-all; local r=$?; stop; tail -3 "$here/srv/access.log"; return $r; }
 clear() { step "$1: cache:clear" c php bin/console cache:clear; }
+python3 "$t/put.py" "$db" only-the-addresses > "$here/urls.txt" 2> /dev/null; clear "untouched demo"; open_pages "untouched demo"
+python3 "$t/put.py" "$db" > "$here/urls.txt" 2> "$here/put.txt" || { say "put FAILED"; cat "$here/put.txt"; exit 1; }; while read -r x; do say "$x"; done < "$here/put.txt"
 samples() { [ -f app/config/trial.yml ] || return 0; c php "$t/cmp.php" "$t/samples" "$here/$1.json" > "$here/cmp.txt" 2>&1 && say "$1: samples stored" || { say "$1: samples FAILED"; tail -5 "$here/cmp.txt" | cut -c1-400; }; }
 clear "as published"; say "as published: $(composer show se7enxweb/$P | grep ^versions)"; samples before
 say "layout rules on: $(python3 "$t/rules.py" "$db" 0)"; clear "no layout"; open_pages "as published, no layout"
