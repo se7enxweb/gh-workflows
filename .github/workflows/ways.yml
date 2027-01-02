@@ -3,8 +3,7 @@ name: Every database way of the book
 # One new project per environment, with and without the PHP extension redis; every database by file and by environment.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read

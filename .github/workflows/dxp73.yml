@@ -1,7 +1,6 @@
 name: Platform 3.3 on its lowest PHP
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 permissions:
     contents: read
 jobs:

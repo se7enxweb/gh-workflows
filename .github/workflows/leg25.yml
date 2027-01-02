@@ -3,8 +3,7 @@ name: Platform Legacy 2.5 with SQLite
 # SQLite set in app/config/parameters.yml, as published and with one line changed.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read
