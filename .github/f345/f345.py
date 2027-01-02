@@ -11,8 +11,13 @@ def q(s,*a):
     c=sqlite3.connect(DB,timeout=30); r=c.execute(s,a).fetchall(); c.commit(); c.close(); return r
 def ck(ok,*a):
     global bad; bad|=not ok; print("ok  " if ok else "FAILED",*a)
+class R308(urllib.request.HTTPRedirectHandler):
+    http_error_308=urllib.request.HTTPRedirectHandler.http_error_302
+    def redirect_request(s,r,fp,code,msg,h,new):
+        if code==308 and r.get_method()=="GET": return urllib.request.Request(new,headers=r.headers)
+        return super().redirect_request(r,fp,code,msg,h,new)
 class V:
-    def __init__(s): s.o=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    def __init__(s): s.o=urllib.request.build_opener(R308,urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     def go(s,u,d=None,m=None,h={}):
         r=urllib.request.Request(urllib.parse.urljoin(B,u),urllib.parse.urlencode(d).encode() if d is not None else None,h,method=m)
         try: r=s.o.open(r,timeout=240)

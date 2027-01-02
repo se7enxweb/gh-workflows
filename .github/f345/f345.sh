@@ -30,13 +30,16 @@ sleep 4; touch "$here/rcpt.txt" 2>/dev/null
 t() { python3 "$here/.github/f345/f345.py" "$1" var/data_prod.db "$here/rcpt.txt" > ../t.txt 2>&1 || { [ "${2:-}" = expected ] || fail=1; }; while read -r x; do say "${3:-$1}: $x"; done < ../t.txt; }
 clr() { c php bin/console cache:clear > "$here/step.txt" 2>&1 || { say "cache:clear FAILED"; tail -15 "$here/step.txt"; fail=1; }; c php bin/console cache:pool:clear cache.app > /dev/null 2>&1; }
 dsn() { sed -i "s#^MAILER_DSN=.*#MAILER_DSN=smtp://127.0.0.1:$1#" .env.local; clr; }
+K=$(find vendor -path "*HttpKernel/HttpKernel.php" -not -path "*/Tests/*" | head -1); [ -n "$K" ] || K=$(find vendor -path "*/http-kernel/HttpKernel.php" | head -1)
+python3 "$here/.github/f345/thrown.py" "$K" "$here/thrown.txt"; php -l "$K" | grep -q "^No syntax" && say "trial writes what is thrown" || { say "HttpKernel FAILED"; exit 1; }
 clr; t one-down expected published-server-down; dsn 25; t one expected published
 \cp -rf "$here/.github/f345/ic$l/." $IC/; f=$SB/bundle/Controller/InfoCollection/ProxyFormHandler.php
 sed -i 's/\$isCollected = true;/$isCollected = $form->isValid();/' $f; say "site bundle, changed lines: $(grep -c 'isCollected = $form->isValid' $f)"; php -l $f > /dev/null || fail=1
-c composer dump-autoload --no-scripts > /dev/null 2>&1; step "cache:clear with the change" c php bin/console cache:clear || exit 1; clr
+c composer dump-autoload --no-scripts > /dev/null 2>&1; step "cache:clear with the change" c php bin/console cache:clear || { tail -qn 5 var/log/*.log | grep -v Deprecated | cut -c1-900; c php -d display_errors=1 bin/console about 2>&1 | grep -v Deprecated | tail -20 | cut -c1-600; exit 1; }; clr
 t one; t file; t rules
 G=config/app/packages/netgen_information_collection.yaml; sed -i '/attachments:/{n;s/true/false/}' $G; clr; t file-off; sed -i '/attachments:/{n;s/false/true/}' $G
 dsn 1; t one-down; t file-server; dsn 25
 say "log: $(grep -hoE 'InformationCollection action [^"]{0,170}' var/log/*.log 2>/dev/null | sed -E 's/[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+/(address)/g' | sort | uniq -c | tr '\n' '|')"
 for x in ../server.log var/log/*.log; do grep -hE '"level_name":"(CRITICAL|ERROR|ALERT)|PHP Fatal|\.(CRITICAL|ERROR):' $x 2>/dev/null | grep -v NotFoundHttpException | sed -E 's/[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+/(address)/g; s/^\[[^]]*\]//' | cut -c1-500 | sed -E 's/"datetime".*//' | sort | uniq -c | sort -rn | head -6 | while read -r y; do say "errors in $(basename $x): $y"; done; done
+grep -v NotFoundHttpException "$here/thrown.txt" 2>/dev/null | sed -E 's/[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+/(address)/g; s#/home/runner/[^ ]*/vendor/##g' | cut -c1-900 | sort | uniq -c | sort -rn | head -8 | while read -r y; do say "thrown: $y"; done
 [ $fail = 0 ] && say "ALL OK" || { say "NOT OK"; tail -12 ../server.log | cut -c1-300; }; exit $fail
