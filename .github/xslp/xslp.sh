@@ -13,7 +13,7 @@ if [ $l = 1.9.x ]; then
     step "ezplatform:install" c php bin/console ezplatform:install "$3" || exit 1
 else
     web=public front=public/index.php
-    printf 'APP_ENV=%s\nAPP_SECRET=%s\nDATABASE_URL="sqlite:///%%kernel.project_dir%%/var/data_%%kernel.environment%%.db"\nMESSENGER_TRANSPORT_DSN=sync://\nMAILER_DSN=null://null\nAPP_HTTP_CACHE=1\n' "$env" "$(openssl rand -hex 32)" > .env.local
+    printf 'APP_ENV=%s\nAPP_SECRET=%s\nDATABASE_URL="sqlite:///%%kernel.project_dir%%/var/data_%%kernel.environment%%.db"\nMESSENGER_TRANSPORT_DSN=sync://\nMAILER_DSN=null://null\nAPP_HTTP_CACHE=1\nHTTPCACHE_PURGE_SERVER=http://127.0.0.1:8080\n' "$env" "$(openssl rand -hex 32)" > .env.local
     step "exponential:install" c php bin/console exponential:install "$3" --no-interaction || exit 1
 fi
 step "yarn install" c yarn install --non-interactive; step "site theme" c yarn "build:$env"
@@ -23,21 +23,39 @@ if [ $l = 1.9.x ] && [ "$env" = prod ]; then
     sed -i '0,/^imports:/s//imports:\n    - { resource: trial.yml }/' app/config/config.yml
 fi
 P=ezplatform-xmltext-fieldtype; log() { cat var/log*/"$env".log 2>/dev/null; }
+serve() { # nginx with PHP-FPM, as on a server; the test server of PHP does not know the requests that empty an HTTP cache
+    local r=$here/srv; mkdir -p $r
+    printf '[global]\nerror_log=%s/fpm.log\ndaemonize=no\n[www]\nlisten=%s/fpm.sock\npm=static\npm.max_children=4\nclear_env=yes\ncatch_workers_output=yes\nphp_admin_value[memory_limit]=1G\nphp_admin_value[max_execution_time]=240\n%s\n' $r $r "${SE:+env[SYMFONY_ENV]=$SE
+env[DATABASE_DRIVER]=$DBE}" > $r/fpm.conf
+    cat > $r/nginx.conf <<N
+daemon off; pid $r/nginx.pid; error_log $r/nginx.log; events {}
+http { include /etc/nginx/mime.types; access_log $r/access.log; client_body_temp_path $r/b; proxy_temp_path $r/p; fastcgi_temp_path $r/f; uwsgi_temp_path $r/u; scgi_temp_path $r/s;
+server { listen 127.0.0.1:8080; root $PWD/$web; location / { try_files \$uri /${front#*/}\$is_args\$args; }
+location = /${front#*/} { include /etc/nginx/fastcgi_params; fastcgi_param SCRIPT_FILENAME \$document_root/${front#*/}; fastcgi_pass unix:$r/fpm.sock; fastcgi_read_timeout 240; fastcgi_buffer_size 128k; fastcgi_buffers 16 128k; } } }
+N
+    "$FPM" -y $r/fpm.conf > $r/fpm.out 2>&1 & fp=$!; nginx -c $r/nginx.conf > $r/nginx.out 2>&1 & np=$!; sleep 3
+    kill -0 $fp && kill -0 $np || { say "server FAILED"; tail -5 $r/*.out $r/*.log; exit 1; }
+}
+stop() { kill $fp $np; wait $fp $np 2>/dev/null; }
+FPM=$(command -v php-fpm8.3) || { say "no PHP-FPM"; exit 1; }
 open_pages() { # state
     local n=$1 p k u code; log | wc -l > "$here/before"
-    c php -S 127.0.0.1:8080 -t $web $front > "$here/server.log" 2>&1 & p=$!; sleep 4
+    serve
     while read -r k u; do
-        code=$(curl -s -L -m 240 -o "$here/p.html" -w '%{http_code}' "http://127.0.0.1:8080$u")
-        say "$n, $k text: $code, heading $(grep -c Trialheading "$here/p.html"), text $(grep -cE 'Trialtext|Trialbroken' "$here/p.html"), bold $(grep -c '<strong>bold</strong>' "$here/p.html"), list $(grep -c Triallist "$here/p.html"), cell $(grep -c Trialcell "$here/p.html"), layout $(grep -c 'ngl-block' "$here/p.html"), title $(grep -oiE '<title>[^<]{0,150}' "$here/p.html" | head -1 | cut -c8-)"
+        code=$(curl -s -L -m 240 -D "$here/h.txt" -o "$here/p.html" -w '%{http_code}' "http://127.0.0.1:8080$u")
+        say "$n, $k text: $code, heading $(grep -c Trialheading "$here/p.html"), text $(grep -cE 'Trialtext|Trialbroken' "$here/p.html"), bold $(grep -c '<strong>bold</strong>' "$here/p.html"), list $(grep -c Triallist "$here/p.html"), cell $(grep -c Trialcell "$here/p.html"), layout $(grep -c 'ngl-block' "$here/p.html"), cache $(grep -iE '^(x-symfony-cache|age):' "$here/h.txt" | tr -d '\r' | tr '\n' ' '), title $(grep -oiE '<title>[^<]{0,150}' "$here/p.html" | head -1 | cut -c8-)"
+        case $n in own*|*old*) say "$n, $k: $(tr '\n' ' ' < "$here/p.html" | grep -oE '.{60}Trialheading.{200}' | head -1)" ;; esac
     done < "$here/urls.txt"
-    kill $p; sleep 1
-    log | tail -n +"$(( $(cat "$here/before") + 1 ))" | grep -E 'CRITICAL|ERROR' | sed -E 's/^\[[^]]*\] //; s#/home/runner/work/gh-workflows/gh-workflows/##g' | cut -c1-460 | sort | uniq -c | sort -rn | head -4 | while read -r x; do say "$n, log: $x"; done
+    stop
+    log | tail -n +"$(( $(cat "$here/before") + 1 ))" | grep -E 'CRITICAL|ERROR|WARNING' | sed -E 's/^\[[^]]*\] //; s#/home/runner/work/gh-workflows/gh-workflows/##g' | cut -c1-460 | sort | uniq -c | sort -rn | head -6 | while read -r x; do say "$n, log: $x"; done
 }
+ring() { serve; c php bin/console fos:httpcache:invalidate:tag ez-all; local r=$?; stop; tail -3 "$here/srv/access.log"; return $r; }
 clear() { step "$1: cache:clear" c php bin/console cache:clear; }
 samples() { [ -f app/config/trial.yml ] || return 0; c php "$t/cmp.php" "$t/samples" "$here/$1.json" > "$here/cmp.txt" 2>&1 && say "$1: samples stored" || { say "$1: samples FAILED"; tail -5 "$here/cmp.txt" | cut -c1-400; }; }
 clear "as published"; say "as published: $(composer show se7enxweb/$P | grep ^versions)"; samples before
 say "layout rules on: $(python3 "$t/rules.py" "$db" 0)"; clear "no layout"; open_pages "as published, no layout"
 say "layout rules on: $(python3 "$t/rules.py" "$db" 1)"; clear "with layout"; open_pages "as published, with layout"
+hc=var/cache/$env/http_cache; [ -d $hc ] && { \cp -r $hc "$here/old_http_cache"; say "HTTP cache kept: $(find $hc -type f | wc -l) files"; }
 # the corrected package, offered by a local repository until it is published
 new=$([ $l = 2.x ] && echo 2.0.6 || echo 1.9.6); mkdir "$here/fixed"; curl -fsSL "https://codeload.github.com/se7enxweb/$P/tar.gz/refs/heads/$l" | tar xz -C "$here/fixed" --strip-components=1 || exit 1
 \cp -r "$t/full-$l/." "$here/fixed/"; sed -i 's#"name": "ezsystems/#"name": "se7enxweb/#' "$here/fixed/composer.json"
@@ -52,7 +70,11 @@ for n in sorted(set(a)|set(b)):
     if a.get(n)!=b.get(n): print(n,a.get(n),'->',b.get(n))
 E
 say "after the update, before cache:clear:"; open_pages "updated, caches not cleared"
-clear "updated"; [ $l = 2.x ] && step "fos:httpcache:invalidate:tag ez-all" c php bin/console fos:httpcache:invalidate:tag ez-all
+clear "updated"
+if [ $l = 2.x ] && [ -d "$here/old_http_cache" ]; then # as with a cache that cache:clear does not reach
+    mkdir -p $hc; \cp -r "$here/old_http_cache/." $hc/; open_pages "updated, old HTTP cache"
+    step "fos:httpcache:invalidate:tag ez-all" ring; cat "$here/step.txt" | grep . | head -3
+fi
 open_pages "updated, with layout"; samples after
 python3 "$t/rules.py" "$db" 0 > /dev/null; clear "no layout"; open_pages "updated, no layout"; python3 "$t/rules.py" "$db" 1 > /dev/null
 # a project with its own stylesheets: one is missing, one fails for a text

@@ -88,7 +88,7 @@ class Html5 implements Converter
         $this->preConverters = $preConverters;
     }
 
-    public function setLogger(LoggerInterface $logger): void
+    public function setLogger(LoggerInterface $logger)
     {
         $this->logger = $logger;
     }
@@ -284,7 +284,7 @@ class Html5 implements Converter
         $xsl = $this->getXSLTProcessor();
         $previous = libxml_use_internal_errors(true);
         libxml_clear_errors();
-        $reason = 'the stylesheets returned nothing';
+        $reason = null;
         try {
             $html = $xsl->transformToXML($xmlDoc);
             $error = libxml_get_last_error();
@@ -301,10 +301,18 @@ class Html5 implements Converter
 
         // null: the text has no content
         if ($html !== false) {
+            if ($reason !== null) {
+                $this->report('warning', 'The stylesheets reported an error while they converted an XML text: {reason}', $reason);
+            }
+
             return (string)$html;
         }
 
-        $this->reportSimpleForm($reason);
+        $this->report(
+            'error',
+            'An XML text cannot be shown completely and is shown in a simple form: {reason}',
+            $reason ?? 'the stylesheets returned nothing'
+        );
 
         return (new SimpleHtml())->convert($xmlDoc);
     }
@@ -329,11 +337,11 @@ class Html5 implements Converter
     /**
      * The reason does not repeat a message, because a message can contain parts of the text.
      */
-    private function reportSimpleForm(string $reason): void
+    private function report(string $level, string $message, string $reason): void
     {
         if ($this->logger !== null) {
-            $this->logger->error(
-                'An XML text cannot be shown completely and is shown in a simple form: {reason}',
+            $this->logger->$level(
+                $message,
                 ['reason' => $reason] + array_intersect_key($this->place, ['content' => 1, 'version' => 1, 'field' => 1])
             );
         }

@@ -1,7 +1,7 @@
 <?php
 
 /**
- * @copyright Copyright (C) 7x. All rights reserved.
+ * @copyright Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
  * @license For full copyright and license information view LICENSE file distributed with this source code.
  */
 declare(strict_types=1);
@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace EzSystems\EzPlatformXmlTextFieldTypeBundle\Tests\DependencyInjection;
 
 use DOMDocument;
+use eZ\Publish\Core\FieldType\XmlText\Converter;
 use eZ\Publish\Core\FieldType\XmlText\Converter\Html5;
 use eZ\Publish\Core\FieldType\XmlText\Converter\SimpleHtml;
 use EzSystems\EzPlatformXmlTextFieldTypeBundle\DependencyInjection\EzSystemsEzPlatformXmlTextFieldTypeExtension;
@@ -211,6 +212,33 @@ final class StylesheetsTest extends TestCase
         self::assertSame(7, $this->log[1][2]['content']);
     }
 
+    public function testTheFilterWorksWithAConverterOfTheProject(): void
+    {
+        $converter = $this->createMock(Converter::class);
+        $converter->expects(self::exactly(2))->method('convert')->willReturn('<p>own</p>');
+        $extension = new XmlTextExtension($converter);
+
+        self::assertSame('<p>own</p>', $extension->xmltextToHtml5(self::getText()));
+        self::assertSame('<p>own</p>', $extension->xmltextToHtml5(self::getText(), ['content' => 7]));
+    }
+
+    public function testAnErrorIsLoggedAlthoughTheTextIsShown(): void
+    {
+        $path = $this->addFile('reports.xsl', self::getStylesheetWith(
+            '<xsl:template match="strong"><b><xsl:value-of select="document(\'/no/such/file.xml\')"/><xsl:apply-templates/></b></xsl:template>'
+        ));
+        $converter = $this->getConverter(array_merge($this->getStylesheets(), [['path' => $path, 'priority' => 10]]));
+
+        $html = $converter->convertField(self::getText(), ['content' => 12, 'version' => 3, 'field' => 45]);
+
+        self::assertStringContainsString('<b>bold</b>', $html);
+        self::assertCount(1, $this->log);
+        self::assertSame('warning', $this->log[0][0]);
+        self::assertSame([12, 3, 45], [$this->log[0][2]['content'], $this->log[0][2]['version'], $this->log[0][2]['field']]);
+        self::assertStringStartsWith('XSLT error ', $this->log[0][2]['reason']);
+        self::assertStringNotContainsString('bold', json_encode($this->log));
+    }
+
     private static function getText(): DOMDocument
     {
         $text = new DOMDocument();
@@ -248,9 +276,11 @@ final class StylesheetsTest extends TestCase
     {
         $converter = new Html5($main ?? $this->getMainStylesheet(), $stylesheets);
         $logger = $this->createMock(LoggerInterface::class);
-        $logger->method('error')->willReturnCallback(function ($message, array $context = []) {
-            $this->log[] = ['error', $message, $context];
-        });
+        foreach (['error', 'warning'] as $level) {
+            $logger->method($level)->willReturnCallback(function ($message, array $context = []) use ($level) {
+                $this->log[] = [$level, $message, $context];
+            });
+        }
         $converter->setLogger($logger);
 
         return $converter;

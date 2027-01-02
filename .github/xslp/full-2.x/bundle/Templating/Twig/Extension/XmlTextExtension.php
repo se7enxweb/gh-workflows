@@ -10,6 +10,7 @@
  */
 namespace EzSystems\EzPlatformXmlTextFieldTypeBundle\Templating\Twig\Extension;
 
+use eZ\Publish\Core\FieldType\XmlText\Converter;
 use eZ\Publish\Core\FieldType\XmlText\Converter\Html5 as Html5Converter;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFilter;
@@ -17,11 +18,11 @@ use Twig\TwigFilter;
 class XmlTextExtension extends AbstractExtension
 {
     /**
-     * @var Html5Converter
+     * @var Converter
      */
     private $xmlTextConverter;
 
-    public function __construct(Html5Converter $xmlTextConverter)
+    public function __construct(Converter $xmlTextConverter)
     {
         $this->xmlTextConverter = $xmlTextConverter;
     }
@@ -52,6 +53,11 @@ class XmlTextExtension extends AbstractExtension
      */
     public function xmltextToHtml5($xmlData, array $place = [])
     {
-        return $this->xmlTextConverter->convertField($xmlData, $place);
+        // A project can use a converter of its own, which only has to have convert()
+        if ($this->xmlTextConverter instanceof Html5Converter) {
+            return $this->xmlTextConverter->convertField($xmlData, $place);
+        }
+
+        return $this->xmlTextConverter->convert($xmlData);
     }
 }
