@@ -3,8 +3,7 @@ name: Create project from Packagist
 # Creates new projects from two published versions, with the command of their release notes.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read
