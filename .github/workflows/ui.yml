@@ -17,8 +17,8 @@ jobs:
             matrix:
                 v:
                     - { n: '2.x', php: '8.3', p: 'se7enxweb/exponential-platform-nexus:v2.5.0.15', f: 'SL-2.x.php' }
-                    - { n: '2.x', php: '7.4', p: 'se7enxweb/exponential-platform-legacy:v2.5.0.16', f: 'SL-2.x.php' }
-                    - { n: '3.x', php: '8.3', p: 'se7enxweb/exponential-platform-legacy:v3.3.44.24', f: 'SL-3.x.php' }
+                    - { n: '2.x', php: '8.1', p: 'se7enxweb/exponential-platform-nexus:v2.5.0.15', f: 'SL-2.x.php' }
+                    - { n: '3.x', php: '8.3', p: 'se7enxweb/exponential-platform-nexus:v1.1.0.22', f: 'SL-3.x.php' }
         steps:
             - uses: actions/checkout@v4
             - uses: shivammathur/setup-php@v2
