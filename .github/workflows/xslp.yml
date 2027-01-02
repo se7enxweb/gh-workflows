@@ -1,0 +1,42 @@
+name: A page with an XML text
+
+on:
+    push:
+        branches: ['composer-answers']
+        paths: ['.github/workflows/xslp.yml']
+
+permissions:
+    contents: read
+
+jobs:
+    page:
+        name: xml page of ${{ matrix.v }}, ${{ matrix.env }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                v: [1.0.0.19, v2.5.0.15, v1.1.0.22]
+                env: [prod, dev]
+                include:
+                    - { v: 1.0.0.19, type: exponential-cjw, node: '20' }
+                    - { v: v2.5.0.15, type: cjw-exponential-media, node: '22' }
+                    - { v: v1.1.0.22, type: exponential-media, node: '20' }
+        steps:
+            - uses: actions/checkout@v6
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.3'
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, sockets, zip, pdo_sqlite, sqlite3, pdo_mysql, soap, bcmath
+                  ini-values: memory_limit=2G, date.timezone=UTC
+                  tools: composer:v2
+                  coverage: none
+            # setup-php switches it off for its own tools
+            - name: Keep the security check of Composer on
+              run: echo COMPOSER_NO_AUDIT=0 >> "$GITHUB_ENV"
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: ${{ matrix.node }}
+            - run: corepack enable || npm install -g yarn@1
+            - run: bash .github/xslp/xslp.sh ${{ matrix.v }} ${{ matrix.env }} ${{ matrix.type }}
+# trial 1

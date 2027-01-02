@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<section xmlns:image="http://ez.no/namespaces/ezpublish3/image/" xmlns:xhtml="http://ez.no/namespaces/ezpublish3/xhtml/" xmlns:custom="http://ez.no/namespaces/ezpublish3/custom/"><paragraph><link url="https://example.com/?a=1&amp;b=2" target="_blank" xhtml:title="T">web</link> <link url="mailto:you@example.com">mail</link> <link node_id="2">node</link> <link object_id="57" anchor_name="top">object</link> <link node_id="999999">gone</link> <anchor name="here"/></paragraph></section>

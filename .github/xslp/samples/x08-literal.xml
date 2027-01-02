@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<section xmlns:image="http://ez.no/namespaces/ezpublish3/image/" xmlns:xhtml="http://ez.no/namespaces/ezpublish3/xhtml/" xmlns:custom="http://ez.no/namespaces/ezpublish3/custom/"><paragraph><literal>a &lt;b&gt;</literal><literal class="html">&lt;b&gt;x&lt;/b&gt;</literal></paragraph><paragraph><line>1</line><line>2</line></paragraph></section>
