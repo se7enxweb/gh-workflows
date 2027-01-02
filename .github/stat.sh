@@ -10,7 +10,7 @@ grep -nE '^MAILER_DSN|^SERVER_ENV|^APP_ENV' .env
 L=ezpublish_legacy; X=$L/extension/bcwebsitestatistics; ls -ld $L/settings/override src/LegacySettings/override 2>&1 | cut -c1-200
 grep -rn "ActiveExtensions\[\]=bcwebsitestatistics\|ActiveAccessExtensions\[\]=bcwebsitestatistics" -R $L/settings src/LegacySettings src/ezpublish_legacy/app/settings | cut -c1-160
 look() { # <label>
-    c php bin/console ezpublish:legacy:script bin/php/ezcache.php --clear-all --allow-root-user > /dev/null 2>&1; c php bin/console cache:clear > /dev/null 2>&1
+    for o in --clear-tag=ini --clear-id=template-block --clear-id=content; do c php bin/console ezpublish:legacy:script bin/php/ezcache.php "$o" --allow-root-user > "$here/cc.txt" 2>&1 || { echo "@@@ $v|$1|$o ends with an error"; tail -5 "$here/cc.txt"; }; done
     c php -S 127.0.0.1:8080 -t public public/index.php > "$here/server.log" 2>&1 & p=$!; sleep 3
     for u in /legacy_site/ /legacy_site/user/login /legacy_site/content/view/sitemap/2; do
         code=$(curl -s -L -o "$here/l.html" -w '%{http_code}' "http://127.0.0.1:8080$u")
