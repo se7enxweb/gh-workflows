@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Netgen\Bundle\SiteBundle\Controller\InfoCollection;
 
+use eZ\Publish\API\Repository\ContentTypeService;
 use Netgen\Bundle\EzPlatformSiteApiBundle\View\ContentView;
+use Netgen\Bundle\InformationCollectionBundle\EzPlatform\RepositoryForms\InformationCollectionMapper;
+use Netgen\Bundle\InformationCollectionBundle\EzPlatform\RepositoryForms\InformationCollectionType;
 use Netgen\Bundle\SiteBundle\Controller\Controller;
 use Netgen\Bundle\SiteBundle\InfoCollection\HoneypotType;
 use Netgen\Bundle\SiteBundle\InfoCollection\RefererResolver;
@@ -13,11 +16,11 @@ use Netgen\EzPlatformSiteApi\API\Values\Location;
 use Netgen\InformationCollection\API\Events;
 use Netgen\InformationCollection\API\Service\CaptchaService;
 use Netgen\InformationCollection\API\Value\Event\InformationCollected;
-use Netgen\InformationCollection\Handler;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use RuntimeException;
 use Symfony\Component\Form\FormError;
+use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -43,9 +46,14 @@ final class ProxyFormHandler extends Controller
     private $captchaService;
 
     /**
-     * @var \Netgen\InformationCollection\Handler
+     * @var \Symfony\Component\Form\FormFactoryInterface
      */
-    private $handler;
+    private $formFactory;
+
+    /**
+     * @var \eZ\Publish\API\Repository\ContentTypeService
+     */
+    private $contentTypeService;
 
     /**
      * @var \Symfony\Contracts\EventDispatcher\EventDispatcherInterface
@@ -65,14 +73,16 @@ final class ProxyFormHandler extends Controller
     public function __construct(
         RequestStack $requestStack,
         CaptchaService $captchaService,
-        Handler $handler,
+        FormFactoryInterface $formFactory,
+        ContentTypeService $contentTypeService,
         EventDispatcherInterface $eventDispatcher,
         RefererResolver $refererResolver,
         ?LoggerInterface $logger = null
     ) {
         $this->requestStack = $requestStack;
         $this->captchaService = $captchaService;
-        $this->handler = $handler;
+        $this->formFactory = $formFactory;
+        $this->contentTypeService = $contentTypeService;
         $this->eventDispatcher = $eventDispatcher;
         $this->refererResolver = $refererResolver;
         $this->logger = $logger ?? new NullLogger();
@@ -110,8 +120,8 @@ final class ProxyFormHandler extends Controller
      */
     private function collectInformation(Content $content, Location $location, Request $request): array
     {
-        $form = $this->handler->getForm($content->innerContent, $location->innerLocation);
-        $honeypot = $this->addHoneypot($form, $content);
+        $honeypot = $this->getText($content, 'honeypot_field_name');
+        $form = $this->buildInformationForm($content, $location, $honeypot);
         $captcha = $this->captchaService->getCaptcha($location->innerLocation);
 
         $form->handleRequest($request);
@@ -144,31 +154,42 @@ final class ProxyFormHandler extends Controller
     }
 
     /**
-     * Adds the field that the form's content names as its honeypot, and returns the name of the field.
+     * The form as the information collection bundle makes it, with the field that the form's content names as its honeypot.
+     *
+     * The field is added before the form gets its data, because the bundle's form does not take another field later.
      */
-    private function addHoneypot(FormInterface $form, Content $content): ?string
+    private function buildInformationForm(Content $content, Location $location, string $honeypot): FormInterface
     {
-        $name = $this->getText($content, 'honeypot_field_name');
-        if ($name === '' || $form->has($name)) {
-            return null;
-        }
-
-        $form->add(
-            $name,
-            HoneypotType::class,
+        $innerContent = $content->innerContent;
+        $contentType = $this->contentTypeService->loadContentType($innerContent->contentInfo->contentTypeId);
+        $builder = $this->formFactory->createBuilder(
+            InformationCollectionType::class,
+            (new InformationCollectionMapper())->mapToFormData($innerContent, $location->innerLocation, $contentType),
             [
-                'mapped' => false,
-                'required' => false,
-                'label' => $this->getText($content, 'honeypot_field_label'),
+                'languageCode' => $innerContent->contentInfo->mainLanguageCode,
+                'mainLanguageCode' => $innerContent->contentInfo->mainLanguageCode,
             ]
         );
 
-        return $name;
+        if ($honeypot !== '' && !$builder->has($honeypot)) {
+            $builder->add(
+                $honeypot,
+                HoneypotType::class,
+                [
+                    'mapped' => false,
+                    'required' => false,
+                    'label' => $this->getText($content, 'honeypot_field_label'),
+                ]
+            );
+        }
+
+        return $builder->getForm();
     }
 
-    private function isHoneypotFilled(FormInterface $form, ?string $honeypot): bool
+    private function isHoneypotFilled(FormInterface $form, string $honeypot): bool
     {
-        if ($honeypot === null) {
+        // A field of the same name that visitors see is no honeypot
+        if ($honeypot === '' || !$form->get($honeypot)->getConfig()->getType()->getInnerType() instanceof HoneypotType) {
             return false;
         }
 

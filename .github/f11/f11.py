@@ -38,6 +38,10 @@ def send(v,p,want_entry,want_mail,text,change=None):
     e,r=entries(),len(rc()); s,b,h=v.go(a or p,d,h=H); time.sleep(1); new=rc()[r:]
     ck(s==200 and entries()-e==want_entry and new==want_mail,text,p,"to",re.sub(r"\d+","N",a) or "the page","answer",s,"entries +%d"%(entries()-e),"mail to",new or "nobody","form again" if forms(b) else "thank-you text","cache",h.get("Cache-Control"))
     return b
+def first(b,w):
+    F=forms(b)
+    if not F: print("FAILED no form on",w); sys.exit(1)
+    return F[0]
 v=V(); P=("/contact","/showcase/form-test"); con,job,lead=ids("ng_contact_form"),ids("ng_job_application_form"),ids("ng_lead_form")
 if mode=="forms":
     for p in P: send(v,p,1,["you@example.com"],"sent from")
@@ -56,7 +60,7 @@ if mode=="forms":
                 d=fill(F[0]); e,r=entries(),len(rc()); s,b,_=v.go(at(re.match(r"<form[^>]*>",F[0]).group(0),"action"),d,h=H); time.sleep(1); ck(s==200 and entries()-e==1 and rc()[r:]==["you@example.com"],"pop-up",n,"sent",s,"entries +%d"%(entries()-e),"mail to",rc()[r:] or "nobody")
     w=q("select value from (select data_text value from ezinfocollection_attribute) where value like 'http%'"); print("stored addresses of the page:",sorted({x[0] for x in w})[:4])
 if mode=="refuse":
-    page=ids("ng_landing_page")[:1] or ids("ng_article")[:1]; L=lead[0]; d=fill(forms(v.go(f"/info-collection/view-modal/{L}")[1])[0])
+    page=ids("ng_landing_page")[:1] or ids("ng_article")[:1]; L=lead[0]; d=fill(first(v.go(f"/info-collection/view-modal/{L}")[1],"the pop-up"))
     def no(text,u,want,data=None,m=None):
         e,r=entries(),len(rc()); s,b,_=v.go(u,data,m,H); time.sleep(.5); ck(s==want and entries()==e and len(rc())==r and not forms(b),text,re.sub(r"/\d+","/N",u),"answer",s)
     no("unknown id","/info-collection/view-modal/999999",404); no("unknown id","/info-collection/ajax-submit/999999",404,d); no("unknown id","/view-modal/999999",404); no("letters as id","/info-collection/view-modal/abc",404)
@@ -75,7 +79,7 @@ if mode=="more":
     clr=lambda: (subprocess.run("php bin/console cache:clear && php bin/console cache:pool:clear cache.app",shell=True,capture_output=True))
     L=lead[0]; words=lambda b: re.sub(r"\s+"," ",re.sub(r"<[^>]*>"," ",re.sub(r"(?s)<(script|style).*?</\1>","",b))).strip()
     # without the token of the form
-    s,b,_=v.go(P[0]); f=forms(b)[0]; d=fill(f); tk=[k for k in d if "_token" in k]; print("token field in the form:",tk or "none"); a=at(re.match(r"<form[^>]*>",f).group(0),"action")
+    s,b,_=v.go(P[0]); f=first(b,P[0]); d=fill(f); tk=[k for k in d if "_token" in k]; print("token field in the form:",tk or "none"); a=at(re.match(r"<form[^>]*>",f).group(0),"action")
     for text,ch in("without the token",lambda d:[d.pop(k) for k in tk]),("with a wrong token",lambda d:[d.__setitem__(k,"wrong") for k in tk]):
         x=dict(d); ch(x); e,r=entries(),len(rc()); s,b,_=V().go(a,x,h=H); time.sleep(1); ck(s==200 and entries()==e and len(rc())==r and bool(forms(b)),"sent",text,"answer",s,"entries +%d"%(entries()-e),"form again" if forms(b) else "thank-you text")
     # the general window shows no more than the content's own page
