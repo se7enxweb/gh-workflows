@@ -17,9 +17,9 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - { v: v1.2.0.19, l: 3, php: '8.3', node: '18' }
-                    - { v: 1.3.0.23, l: 4, php: '8.4', node: '24' }
-                    - { v: v6.0.0.5, l: 5, php: '8.4', node: '24' }
+                    - { v: v1.2.0.19, l: 3, ic: 9004a0adb7165e0a1d8090ae69bd730bf189b48f, sb: aea795ce9080bbe8a3271c2b1c8fc1afb3bc2f82, php: '8.3', node: '18' }
+                    - { v: 1.3.0.23, l: 4, ic: eb56623a7bb216d14105f60978ed1a5e17b9ef49, sb: 1c836fad2ccad067b6a8383e35b375ea2e128c3b, php: '8.4', node: '24' }
+                    - { v: v6.0.0.5, l: 5, ic: d125da87a09fab239539db56d3d39d0854febb38, sb: ea1bb2539d2261a9045c13840e324897ef8b4790, php: '8.4', node: '24' }
         steps:
             - uses: actions/checkout@v6
             - uses: shivammathur/setup-php@v2
@@ -36,5 +36,5 @@ jobs:
               with:
                   node-version: ${{ matrix.node }}
             - run: corepack enable || npm install -g yarn@1
-            - run: bash .github/f345/f345.sh ${{ matrix.v }} ${{ matrix.l }}
-# trial 3
+            - run: bash .github/f345/f345.sh ${{ matrix.v }} ${{ matrix.l }} ${{ matrix.ic }} ${{ matrix.sb }}
+# trial 4

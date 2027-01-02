@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A new project of a line with its demo: the forms as published, then with the corrected form bundle.
-set -u; here=$PWD; v=$1 l=$2; fail=0; say() { echo "@@@ $v|$*"; }; c() { env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 "$@"; }
+set -u; here=$PWD; v=$1 l=$2 ics=$3 sbs=$4; fail=0; say() { echo "@@@ $v|$*"; }; c() { env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 "$@"; }
 step() { local n=$1; shift; if "$@" > "$here/step.txt" 2>&1 < /dev/null; then say "$n: ok"; else say "$n: FAILED"; tail -30 "$here/step.txt" | cut -c1-400; fail=1; return 1; fi; }
 ns=; [ $l = 3 ] || ns=--no-scripts
 step "create-project" c composer create-project $ns "se7enxweb/exponential-platform-nexus:$v" nexus || exit 1
@@ -33,8 +33,9 @@ dsn() { sed -i "s#^MAILER_DSN=.*#MAILER_DSN=smtp://127.0.0.1:$1#" .env.local; cl
 K=$(find vendor -path "*HttpKernel/HttpKernel.php" -not -path "*/Tests/*" | head -1); [ -n "$K" ] || K=$(find vendor -path "*/http-kernel/HttpKernel.php" | head -1)
 python3 "$here/.github/f345/thrown.py" "$K" "$here/thrown.txt"; php -l "$K" | grep -q "^No syntax" && say "trial writes what is thrown" || { say "HttpKernel FAILED"; exit 1; }
 clr; t one-down expected published-server-down; dsn 25; t one expected published
-\cp -rf "$here/.github/f345/ic$l/." $IC/; f=$SB/bundle/Controller/InfoCollection/ProxyFormHandler.php
-\cp -f "$here/.github/f345/sb$l/bundle/Controller/InfoCollection/ProxyFormHandler.php" $f; say "site bundle, changed lines: $(grep -c 'getInvalidFields' $f)"
+whole() { mkdir -p "$here/src/$1"; curl -fsSL "https://codeload.github.com/se7enxweb/$1/tar.gz/$2" | tar -xz --strip-components=1 -C "$here/src/$1" && rsync -a --delete "$here/src/$1/" "$3/" && say "$1 $2: $(find "$3" -type f | wc -l) files" || { say "$1 $2 FAILED"; exit 1; }; }
+whole NetgenInformationCollectionBundle "$ics" $IC; whole site-bundle "$sbs" $SB; f=$SB/bundle/Controller/InfoCollection/ProxyFormHandler.php
+grep -q getInvalidFields $f || { say "site bundle without the change FAILED"; exit 1; }
 mkdir -p config/packages/prod; printf 'monolog:\n    handlers:\n        trial_info:\n            type: stream\n            path: "%%kernel.logs_dir%%/trial_info.log"\n            level: info\n            channels: ["app"]\n' > config/packages/prod/zz_trial.yaml; php -l $f > /dev/null || fail=1
 c composer dump-autoload --no-scripts > /dev/null 2>&1; step "cache:clear with the change" c php bin/console cache:clear || { tail -qn 5 var/log/*.log | grep -v Deprecated | cut -c1-900; c php -d display_errors=1 bin/console about 2>&1 | grep -v Deprecated | tail -20 | cut -c1-600; exit 1; }; clr
 t one; t file; t rules

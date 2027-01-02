@@ -131,7 +131,7 @@ if mode.startswith("file"):
     why=mode[5:] or "good"; MAIL=RC+".mail"; J=job[0]; random.seed(7)
     pdf=b"%PDF-1.4\n"+random.randbytes(300001); docx=b"PK\x03\x04"+random.randbytes(40000)
     FAULT="Your file could not be sent"
-    def logs(): return sum(l.count("InformationCollection action") for f in glob.glob("var/log/*.log") for l in open(f,errors="replace"))
+    def logs(): return sum(l.count("InformationCollection action") for f in glob.glob("var/log/*.log") if "trial_info" not in f for l in open(f,errors="replace"))
     def job_form(text,files,mails,thanks,lines):
         s,b,_=v.go(f"/info-collection/view-modal/{J}/2"); f=first(b,"the job form"); d=fill(f); names=[at(t,"name") for t in re.findall(r"<input\b[^>]*>",f) if at(t,"type")=="file"]
         for k in [k for k in d if "newsletter" in k or "middle_name" in k]: d.pop(k)
