@@ -1,4 +1,6 @@
 Netgen\InformationCollection\API\Value\InformationCollectionStruct:
+    constraints:
+        - Callback: [Netgen\InformationCollection\Core\Validation\RequiredCheckboxes, validate]
     getters:
         fieldsData:
             - Valid: ~

@@ -175,8 +175,8 @@ if mode=="rules":
     def put(k,x): return lambda d,N: d.__setitem__(N[k],x)
     def no(k): return lambda d,N: d.pop(N[k],None)
     for site in("","/bold_ger"):
-        post("correct form",site); post("without the address",site,put("sender_email",""),wrong="sender_email"); post("without the required file",site,files={},wrong="sender_file_cv")
-    post("first name missing",change=put("sender_first_name",""),wrong="sender_first_name"); post("wrong address",change=put("sender_email","not-an-address"),wrong="sender_email"); post("consent not ticked",change=no("gdpr_consent"),wrong="gdpr_consent")
+        post("correct form",site); post("without the address",site,put("sender_email",""),wrong="sender_email"); post("without the required file",site,files={},wrong="sender_file_cv"); post("consent not ticked",site,no("gdpr_consent"),wrong="gdpr_consent")
+    post("first name missing",change=put("sender_first_name",""),wrong="sender_first_name"); post("wrong address",change=put("sender_email","not-an-address"),wrong="sender_email")
     post("file of 1.5 MB, 1 MB allowed",files={"sender_file_cv":("big.pdf","application/pdf",b"%PDF"+b"x"*1500000)},wrong="sender_file_cv"); post("file over the limit of PHP",files={"sender_file_cv":("big.pdf","application/pdf",b"%PDF"+b"x"*2500000)},wrong="sender_file_cv")
     post("number too high",change=put("trial_number","99"),wrong="trial_number"); post("letters as number",change=put("trial_number","abc"),wrong="trial_number"); post("empty optional number",change=put("trial_number",""))
     q("update ezcontentclass_attribute set data_int4=0 where id=900001"); subprocess.run("php bin/console cache:clear && php bin/console cache:pool:clear cache.app",shell=True,capture_output=True)

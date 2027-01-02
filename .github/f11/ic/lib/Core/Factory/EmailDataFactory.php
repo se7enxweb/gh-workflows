@@ -24,9 +24,14 @@ use Twig\Environment;
 class EmailDataFactory implements EmailContentFactoryInterface
 {
     /**
-     * @var array
+     * @var \eZ\Publish\Core\MVC\ConfigResolverInterface
      */
     protected $configResolver;
+
+    /**
+     * @var array
+     */
+    protected $config;
 
     /**
      * @var \eZ\Publish\Core\Helper\TranslationHelper
