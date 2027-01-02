@@ -1,0 +1,43 @@
+name: Documented command
+
+# Types the documented create-project command of every product line in an empty environment.
+
+on:
+    push:
+        branches: ['composer-answers']
+
+permissions:
+    contents: read
+
+jobs:
+    create:
+        name: ${{ matrix.product }} ${{ matrix.version }}, PHP ${{ matrix.php }}
+        runs-on: ubuntu-22.04
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { product: nexus, version: 'v1.1.0.22', php: '8.3', node: '22' }
+                    - { product: nexus, version: 'v1.2.0.18', php: '8.3', node: '22' }
+                    - { product: nexus, version: '1.3.0.22', php: '8.4', node: '22' }
+                    - { product: nexus, version: 'v6.0.0.5', php: '8.5', node: '24' }
+                    - { product: legacy, version: 'v2.5.0.16', php: '8.3', node: '22' }
+                    - { product: legacy, version: 'v3.3.44.24', php: '8.3', node: '22' }
+                    - { product: legacy, version: 'v4.6.23.18', php: '8.3', node: '22' }
+                    - { product: legacy, version: 'v5.0.3.17', php: '8.4', node: '24' }
+                    - { product: legacy, version: 'v6.0.0.4', php: '8.5', node: '24' }
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, fileinfo, sodium, pdo_mysql, mysqli, pdo_sqlite, sqlite3, pdo_pgsql, pgsql
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ matrix.node }}
+            - run: corepack enable || npm install -g yarn@1
+            - run: bash .github/exact.sh exponential-platform-${{ matrix.product }} ${{ matrix.version }}
