@@ -12,7 +12,8 @@ for m in shipped set; do
     [ $m = set ] && sed -i -E "s/^(    ngsite.default.site_settings.google_tag_manager_code:).*/\1 ''/" config/app/server/dev/app.yaml && echo '@@@ 1.3.0.22|tag setting emptied'
     [ $m = set ] && echo 'MAILER_DSN=smtp://127.0.0.1:25' >> .env.local
     if [ $m = set ]; then
-        find src/LegacySettings ezpublish_legacy/settings -follow -name bcwebsitestatistics.ini.append.php > "$here/ini.txt" 2>/dev/null
+        find src/LegacySettings src/ezpublish_legacy ezpublish_legacy/settings ezpublish_legacy/extension -follow -name bcwebsitestatistics.ini.append.php > "$here/ini.txt" 2>/dev/null
+        while read -r f; do grep -qE '^Urchin=G-' "$f" && echo "@@@ 1.3.0.22|preset ID in $f"; done < "$here/ini.txt"
         echo "@@@ 1.3.0.22|settings files with the ID emptied: $(while read -r f; do sed -i --follow-symlinks 's/^Urchin=.*/Urchin=/' "$f"; echo x; done < "$here/ini.txt" | wc -l)"
         step "caches of the Exponential kernel" c php bin/console ezpublish:legacy:script bin/php/ezcache.php --clear-all --allow-root-user
     fi
