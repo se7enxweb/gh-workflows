@@ -37,6 +37,7 @@ jobs:
             - uses: actions/setup-node@v6
               with:
                   node-version: ${{ matrix.node }}
+            - run: sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null && command -v convert
             - run: corepack enable || npm install -g yarn@1
             - run: bash .github/xslp/xslp.sh ${{ matrix.v }} ${{ matrix.env }} ${{ matrix.type }}
-# trial 1
+# trial 2
