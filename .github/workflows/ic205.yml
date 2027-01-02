@@ -1,4 +1,4 @@
-name: Tests of the 2.x form bundle, trial
+name: Tests of the 2.x form bundle, second trial
 
 on:
   push:

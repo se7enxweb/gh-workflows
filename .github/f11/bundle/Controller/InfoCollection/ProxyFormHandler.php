@@ -143,7 +143,8 @@ final class ProxyFormHandler extends Controller
                     );
                 }
 
-                $isCollected = true;
+                // An action adds an error when something of the visitor was lost, such as a file that could not be sent
+                $isCollected = $form->isValid();
             }
         }
 

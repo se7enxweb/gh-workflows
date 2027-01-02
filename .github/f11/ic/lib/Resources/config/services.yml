@@ -25,7 +25,7 @@ services:
     netgen_information_collection.mailer:
         class: Netgen\InformationCollection\Core\Mailer\SymfonyMailerBasedMailer
         arguments:
-            - '@mailer'
+            - '@mailer.mailer'
 
     netgen_information_collection.form.extension.field_definition:
         class: Netgen\Bundle\InformationCollectionBundle\EzPlatform\RepositoryForms\FieldDefinitionTypeExtension

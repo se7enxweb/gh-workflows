@@ -110,6 +110,45 @@ if mode=="more":
     for x in keep: q("insert into ezpolicy_limitation (id,identifier,policy_id) values (?,?,?)",*x)
     for x in kv: q("insert into ezpolicy_limitation_value (id,limitation_id,value) values (?,?,?)",*x)
     clr()
+if mode.startswith("file"):
+    import email,email.policy,glob,os,random,uuid
+    why=mode[5:] or "good"; MAIL=RC+".mail"; J=job[0]; random.seed(7)
+    pdf=b"%PDF-1.4\n"+random.randbytes(300001); docx=b"PK\x03\x04"+random.randbytes(40000)
+    FAULT="Your file could not be sent"
+    def logs(): return sum(l.count("InformationCollection action") for f in glob.glob("var/log/*.log") for l in open(f,errors="replace"))
+    def job_form(text,files,mails,thanks,lines):
+        s,b,_=v.go(f"/info-collection/view-modal/{J}/2"); f=first(b,"the job form"); d=fill(f); names=[at(t,"name") for t in re.findall(r"<input\b[^>]*>",f) if at(t,"type")=="file"]
+        for k in [k for k in d if "newsletter" in k or "middle_name" in k]: d.pop(k)
+        bd=uuid.uuid4().hex; o=b""
+        for k,x in d.items(): o+=f'--{bd}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{x}\r\n'.encode()
+        for n in names:
+            fn,ct,c=next((x for k,x in files.items() if k in n),("","application/octet-stream",b"")); o+=f'--{bd}\r\nContent-Disposition: form-data; name="{n}"; filename="{fn}"\r\nContent-Type: {ct}\r\n\r\n'.encode()+c+b"\r\n"
+        o+=f"--{bd}--\r\n".encode(); e,rr,lg,ms=entries(),len(rc()),logs(),os.path.getsize(MAIL) if os.path.exists(MAIL) else 0
+        q0=urllib.request.Request(urllib.parse.urljoin(B,at(re.match(r"<form[^>]*>",f).group(0),"action")),o,{**H,"Content-Type":"multipart/form-data; boundary="+bd})
+        try: a=v.o.open(q0,timeout=240)
+        except urllib.error.HTTPError as x: a=x
+        s=a.code; b=a.read().decode("utf8","replace"); time.sleep(1); n=len(rc())-rr; got=not forms(b)
+        ck(s==200 and entries()-e==1 and n==mails and got==thanks and (FAULT in html.unescape(b))==(not thanks) and logs()-lg==lines,why,text,"answer",s,"file fields",len(names),"entries +%d"%(entries()-e),"mails",n,"thank-you text" if got else "form again","'could not be sent' shown" if FAULT in html.unescape(b) else "no such error","log lines +%d"%(logs()-lg))
+        if not got and FAULT not in html.unescape(b): print("errors in the form:",[re.sub(r"<[^>]*>|\s+"," ",x).strip()[:120] for x in re.findall(r'(?s)<(?:ul|span|div)[^>]*(?:error|invalid-feedback)[^>]*>(.*?)</(?:ul|span|div)>',b)][:6])
+        st=[x[0] for x in q("select a.data_text from ezinfocollection_attribute a join ezcontentclass_attribute c on c.id=a.contentclass_attribute_id and c.version=0 where c.data_type_string='ezbinaryfile' and a.informationcollection_id=(select max(id) from ezinfocollection) order by a.id")]
+        ck([x for x in st if x]==[x[0] for x in files.values()],"stored file names",st)
+        if n:
+            raw=open(MAIL,"rb").read()[ms:]; m=email.message_from_bytes(raw,policy=email.policy.default); att=list(m.iter_attachments()); want=list(files.values()) if why=="good" else []
+            for p in att: print("attachment",p.get_filename(),p.get_content_type(),len(p.get_content()),"bytes")
+            ck([(p.get_filename(),p.get_content_type(),p.get_content()) for p in att]==want,"the mail has exactly the uploaded files, byte by byte:",len(want))
+    A={"sender_file_cv":("Résumé Trial.pdf","application/pdf",pdf)}; C={**A,"sender_motivation_letter":("letter.docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document",docx)}
+    m=0 if why in("none","server") else 1; l=0 if why=="good" else 1
+    job_form("both files",C,m,why=="good",l); job_form("only the required file",A,m,why=="good",l)
+    if why=="good":
+        s0,b0,_=v.go(f"/info-collection/view-modal/{J}/2"); f=first(b0,"the job form"); d=fill(f); e,rr=entries(),len(rc()); s0,b0,_=v.go(at(re.match(r"<form[^>]*>",f).group(0),"action"),d,h=H); time.sleep(1)
+        ck(s0==200 and entries()==e and len(rc())==rr and bool(forms(b0)),"without the required file: answer",s0,"entries +%d"%(entries()-e),"form again" if forms(b0) else "thank-you text","says:",re.findall(r"Value for required[^<]{0,90}",html.unescape(b0))[:3])
+    e,rr,lg=entries(),len(rc()),logs(); b=send(v,P[0],1,["you@example.com"] if why in("good","off") else [],why+" form without a file, from"); ck(logs()-lg==(1 if why in("none","server") else 0),"its log lines +%d"%(logs()-lg))
+if mode=="old":
+    for p in("/",*P,f"/info-collection/view-modal/{lead[0]}"):
+        s,b,_=v.go(p); F=forms(b); x=""
+        if F:
+            e=entries(); a=v.go(at(re.match(r"<form[^>]*>",F[0]).group(0),"action") or p,fill(F[0]),h=H); x=f"sending {a[0]} entries +{entries()-e}"
+        print(re.sub(r"\d+","N",p),"answer",s,"forms",len(F),x)
 if mode=="setting":
     for p in P: send(v,p,1,["setting@example.com"],"no recipient in the form, from")
 if mode.startswith("none"):
