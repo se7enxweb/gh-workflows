@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace AppBundle\Installer;
 
 use Netgen\Bundle\SiteInstallerBundle\Installer\NetgenSiteInstaller;
+use Symfony\Component\Console\ConsoleEvents;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Process\PhpExecutableFinder;
 use Symfony\Component\Process\Process;
 
@@ -41,6 +44,8 @@ class CjwExponentialMediaInstaller extends NetgenSiteInstaller
 
     private string $environment = 'dev';
 
+    private EventDispatcherInterface $dispatcher;
+
     /** @var string[] */
     private array $missingNames = [];
 
@@ -52,6 +57,11 @@ class CjwExponentialMediaInstaller extends NetgenSiteInstaller
     public function setEnvironment(string $environment): void
     {
         $this->environment = $environment;
+    }
+
+    public function setDispatcher(EventDispatcherInterface $dispatcher): void
+    {
+        $this->dispatcher = $dispatcher;
     }
 
     public function importSchema(): void
@@ -126,13 +136,15 @@ class CjwExponentialMediaInstaller extends NetgenSiteInstaller
     {
         parent::importBinaries();
 
-        // the last step of an installer: a fault in the kernel, which the person installing cannot correct
+        // After this the command still builds the search index. The warning comes at its very end, where it is seen.
         if ($this->missingNames !== []) {
-            $this->output->writeln(array_merge(
-                ['<comment>WARNING: no upgrade step of the installed legacy kernel adds these names of its schema, so parts of the administration may not work:</comment>'],
-                array_map(static function (string $name): string { return '  ' . $name; }, $this->missingNames),
-                ['<comment>The installation goes on. Please report this to https://github.com/se7enxweb/exponential/issues</comment>']
-            ));
+            $this->dispatcher->addListener(ConsoleEvents::TERMINATE, function (): void {
+                $this->output->writeln(array_merge(
+                    ['', '<comment>WARNING: these names of the legacy kernel\'s schema are still missing in the database, so parts of the administration may not work:</comment>'],
+                    array_map(static function (string $name): string { return '  ' . $name; }, $this->missingNames),
+                    ['<comment>The installation itself is complete. Please report this to https://github.com/se7enxweb/exponential/issues</comment>']
+                ), OutputInterface::VERBOSITY_QUIET);
+            }, -1024);
         }
     }
 

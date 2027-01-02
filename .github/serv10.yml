@@ -21,5 +21,6 @@ services:
         arguments:
             $projectDir: '%kernel.project_dir%'
             $environment: '%kernel.environment%'
+            $dispatcher: '@event_dispatcher'
         tags:
             - { name: ezplatform.installer, type: exponential-cjw }

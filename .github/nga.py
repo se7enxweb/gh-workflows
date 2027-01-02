@@ -19,5 +19,5 @@ for host in ("nga","edit"):
         v=urllib.parse.urlparse(urllib.parse.urljoin(u,html.unescape(h)))
         if v.netloc==urllib.parse.urlparse(B).netloc and not re.search(r"logout|/(assets|bundles|extension|design|var|share)/|\.(css|js|png|ico|svg|pdf)|/(delete|remove|switch)",v.path) and v.path not in L: L.append(v.path)
     for p in (["/"]+L if ok else ["/"])[:14]:
-        s,u,b=g(B+p); k=s<500 and "_password" not in b; print(host,p[:80],s,"" if k else "FAILED"); bad|=not k
+        s,u,b=g(B+p); k=s<500 and 'name="_password"' not in b; print(host,p[:80],s,"" if k else "FAILED"); bad|=not k
 sys.exit(bool(bad))

@@ -3,7 +3,9 @@ name: Database of a new project
 # Creates projects from the candidate branches like a customer, installs the demo, signs in and checks the mails.
 
 on:
-    workflow_dispatch:
+    push:
+        branches: ['composer-answers']
+        paths: ['.github/workflows/db.yml']
 
 permissions:
     contents: read
@@ -27,9 +29,11 @@ jobs:
                     - { kind: new, line: '1.0.0.20', db: postgresql, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '2.5.0.15', db: sqlite, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '2.5.0.15', db: mariadb, env: prod, php: '8.3', redis: '' }
+                    - { kind: published, line: '2.5.0.15', db: mysql, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '2.5.0.15', db: postgresql, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '1.0.0.19', db: sqlite, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '1.0.0.19', db: mariadb, env: prod, php: '8.3', redis: '' }
+                    - { kind: published, line: '1.0.0.19', db: mysql, env: prod, php: '8.3', redis: '' }
                     - { kind: published, line: '1.0.0.19', db: postgresql, env: prod, php: '8.3', redis: '' }
         steps:
             - uses: actions/checkout@v4
