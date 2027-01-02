@@ -1,0 +1,32 @@
+name: Mails of the kernel, lines 1.1 and 6
+
+# Tries the kernel's mails in a new project, with the shipped settings, with a file and with an SMTP server.
+
+on:
+    push:
+        branches: ['composer-answers']
+
+permissions:
+    contents: read
+
+jobs:
+    mails:
+        name: kernel mails ${{ matrix.v }}, PHP ${{ matrix.php }}
+        runs-on: ubuntu-22.04
+        timeout-minutes: 45
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { v: v1.1.0.22, php: '8.3' }
+                    - { v: v6.0.0.5, php: '8.4' }
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, fileinfo, sodium, pdo_mysql, mysqli, pdo_sqlite, sqlite3
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            - run: bash .github/kern5.sh ${{ matrix.v }}
