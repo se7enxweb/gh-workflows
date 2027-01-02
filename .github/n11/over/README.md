@@ -131,6 +131,7 @@ repository and is composed using the `se7enxweb/exponential-platform-dxp` Compos
 ## Requirements
 
 - **PHP 8.0+** (`^8.0`; tested on PHP 8.0 to 8.6, also admits 8.7)
+- PHP `memory_limit` of 256M or more (512M recommended)
 - PHP extensions: `gd`, `curl`, `json`, `xsl`, `xml`, `intl`, `mbstring`, `ctype`, `iconv`, `sockets`,
   `pdo_sqlite` or `pdo_mysql` or `pdo_pgsql`
 - **Composer 2.x**
@@ -180,6 +181,7 @@ sed -e 's|^# DATABASE_URL="sqlite:|DATABASE_URL="sqlite:|' -e 's|^DATABASE_URL="
 php bin/console exponential:install exponential-media --no-interaction
 
 # 5. Fix permissions for the SQLite file (web server must be able to write it)
+#    as root or as a member of the group of the web server
 chmod 660 var/data.db
 chown $USER:www-data var/data.db   # replace www-data with your FPM user
 
