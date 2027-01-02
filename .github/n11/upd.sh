@@ -19,7 +19,7 @@ for k,b in (("se7enxweb/twig","~3.19.6"),("twig/intl-extra","<3.19.4 || >=3.20 <
     t,n=re.subn('("%s": )"[^"]*"'%re.escape(k),lambda m:m[1]+'"%s"'%b,s[i:],count=1); assert n==1,k; s=s[:i]+t
 json.loads(s); open(p,"w").write(s)
 EOF
-step "composer update of the notes" c composer update $(for p in information-collection-bundle site-bundle bcwebsitestatistics exponential-velocity eztags tagsbundle ezplatform-kernel doctrine-dbal-schema graphql-php flysystem exponential-platform-custom-tags-bundle synergy twig jwt; do echo se7enxweb/$p; done) --no-interaction || exit 1
+step "composer update of the notes" c composer update $(for p in information-collection-bundle site-bundle bcwebsitestatistics exponential-velocity eztags tagsbundle ezplatform-kernel doctrine-dbal-schema graphql-php flysystem exponential-platform-custom-tags-bundle ezplatform-xmltext-fieldtype synergy twig jwt; do echo se7enxweb/$p; done) --no-interaction || exit 1
 python3 - ../old.lock composer.lock <<'EOF' | sed "s/^/@@@ update $v|/"
 import json,sys
 a,b=[{p['name']:(p['version'],(p.get('source') or p.get('dist') or {}).get('reference','')[:8]) for k in('packages','packages-dev') for p in json.load(open(f))[k]} for f in sys.argv[1:]]

@@ -16,7 +16,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                php: ['8.0', '8.3', '8.5']
+                php: ['8.0', '8.3', '8.4', '8.5']
         steps:
             - uses: actions/checkout@v6
             - uses: shivammathur/setup-php@v2
@@ -56,4 +56,4 @@ jobs:
                   node-version: '20'
             - run: corepack enable || npm install -g yarn@1
             - run: bash .github/n11/upd.sh ${{ matrix.php }}
-# trial 2
+# trial 3

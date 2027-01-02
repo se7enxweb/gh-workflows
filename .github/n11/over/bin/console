@@ -1,0 +1,46 @@
+#!/usr/bin/env php
+<?php
+
+use App\Kernel;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+
+// Messages of PHP about packages that are loaded before the error handler go to the log of PHP,
+// not into the page or the output: there they would come first, and no session could start.
+ini_set('display_errors', '0');
+
+if (!is_dir(dirname(__DIR__).'/vendor')) {
+    throw new LogicException('Dependencies are missing. Try running "composer install".');
+}
+
+if (!is_file(dirname(__DIR__).'/vendor/autoload_runtime.php')) {
+    throw new LogicException('Symfony Runtime is missing. Try running "composer require symfony/runtime".');
+}
+
+// Building this project's container, installing the demo content and generating the GraphQL schema
+// need more than PHP's default CLI memory_limit of 128M ("Allowed memory size ... exhausted", also in
+// the Composer scripts, which run this console). A lower limit is raised to 1G; a higher one or -1 stays.
+$memoryLimit = trim((string) ini_get('memory_limit'));
+if ('-1' !== $memoryLimit && '' !== $memoryLimit) {
+    $memoryBytes = (int) $memoryLimit;
+    switch (strtolower(substr($memoryLimit, -1))) {
+        case 'g':
+            $memoryBytes *= 1024;
+            // no break
+        case 'm':
+            $memoryBytes *= 1024;
+            // no break
+        case 'k':
+            $memoryBytes *= 1024;
+    }
+    if ($memoryBytes < 1024 * 1024 * 1024) {
+        ini_set('memory_limit', '1G');
+    }
+}
+
+require_once dirname(__DIR__).'/vendor/autoload_runtime.php';
+
+return function (array $context) {
+    $kernel = new Kernel($context['APP_ENV'], (bool) $context['APP_DEBUG']);
+
+    return new Application($kernel);
+};

@@ -7,13 +7,9 @@ git clone -q -b 1.1.0.x --depth 1 $R lock && cd lock || exit 1
 \cp composer.lock ../before.lock
 export COMPOSER_MEMORY_LIMIT=-1 # only for making the lock file
 composer install --no-scripts --no-interaction --no-progress > ../lock.txt 2>&1 || { say "install from the lock FAILED"; tail -20 ../lock.txt; exit 1; }
-python3 - <<'EOF'
-p="composer.json"; s=open(p).read()
-for a,b in (('"se7enxweb/site-bundle": "~2.1.5.5"','"se7enxweb/site-bundle": "~2.1.5.7"'),('"se7enxweb/information-collection-bundle": "^2.0.4"','"se7enxweb/information-collection-bundle": "^2.0.5"'),('"se7enxweb/exponential-platform-custom-tags-bundle": "^3.0@dev"','"se7enxweb/exponential-platform-custom-tags-bundle": "^3.0.1"')):
-    assert s.count(a)==1,a; s=s.replace(a,b)
-open(p,"w").write(s)
-EOF
-P="information-collection-bundle site-bundle bcwebsitestatistics exponential-velocity eztags tagsbundle ezplatform-kernel doctrine-dbal-schema graphql-php flysystem exponential-platform-custom-tags-bundle"
+\cp -r "$here/.github/n11/over/." . # the files of the release; composer.json has its new constraints
+say "$(composer --version | head -1)"
+P="information-collection-bundle site-bundle bcwebsitestatistics exponential-velocity eztags tagsbundle ezplatform-kernel doctrine-dbal-schema graphql-php flysystem exponential-platform-custom-tags-bundle ezplatform-xmltext-fieldtype synergy"
 composer update $(for p in $P; do echo se7enxweb/$p; done) --no-scripts --no-interaction --no-progress > ../lock.txt 2>&1 || { say "update FAILED"; tail -40 ../lock.txt; exit 1; }
 say "changed in the project by the update: $(git status --porcelain | tr '\n' ' ')"
 python3 - ../before.lock composer.lock <<'EOF' | sed "s/^/@@@ $v|/"
@@ -41,7 +37,8 @@ python3 - lock/README.md > steps.txt <<'EOF'
 import re,sys
 s=open(sys.argv[1]).read(); print(re.search(r"## Quick Start\n\n```bash\n(.*?)```",s,re.S)[1],end="")
 EOF
-n=""; . /dev/null
+n=""
+(. ~/.nvm/nvm.sh && nvm install 20) > "$here/o.txt" 2>&1 && say "Node.js 20 installed with nvm" || { say "nvm install 20 FAILED"; tail -5 "$here/o.txt"; }
 while IFS= read -r line <&9; do
     case "$line" in "") continue;; \#\ [0-9]*) n="${line#\# }"; continue;; \#*) continue;; esac
     case "$line" in
@@ -50,10 +47,10 @@ while IFS= read -r line <&9; do
     esac
     eval "$line" > "$here/o.txt" 2>&1 < /dev/null; r=$?
     if [ $r = 0 ]; then say "ok   [$n] $line"; else say "FAILED ($r) [$n] $line"; tail -25 "$here/o.txt" | cut -c1-400; fail=1; fi
-    grep -iE 'warning|deprecated' "$here/o.txt" | sort | uniq -c | sort -rn | head -3 | cut -c1-260 | while read -r x; do say "     says: $x"; done
+    grep -iE 'warning|deprecated' "$here/o.txt"  | sort | uniq -c | sort -rn | head -3 | cut -c1-260 | while read -r x; do say "     says: $x"; done
     case "$line" in
-        "git checkout 1.1.0.x") \cp "$here/lock/composer.json" "$here/lock/composer.lock" .; say "the new composer.json and composer.lock are in place";;
-        "cp .env .env.local") sed -i "s/^APP_SECRET=.*/APP_SECRET=$(openssl rand -hex 32)/" .env.local; say "APP_SECRET set, $(grep -E '^(APP_ENV|DATABASE_URL|MAILER_DSN)=' .env.local | tr '\n' ' ')";;
+        "git checkout 1.1.0.x") \cp -r "$here/.github/n11/over/." .; \cp "$here/lock/composer.lock" .; say "the files of the release are in place: $(git status --porcelain | tr '\n' ' ')";;
+        "sed -e "*"> .env.local") sed -i "s/^APP_SECRET=.*/APP_SECRET=$(openssl rand -hex 32)/" .env.local; say "APP_SECRET set, $(grep -E '^(APP_ENV|DATABASE_URL|MAILER_DSN)=' .env.local | tr '\n' ' ')";;
     esac
 done 9< steps.txt
 say "node $(node -v) yarn $(yarn -v 2>/dev/null | tail -1)"

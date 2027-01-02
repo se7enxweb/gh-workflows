@@ -65,10 +65,13 @@ say "layout rules on: $(python3 "$t/rules.py" "$db" 0)"; clear "no layout"; open
 say "layout rules on: $(python3 "$t/rules.py" "$db" 1)"; clear "with layout"; open_pages "as published, with layout"
 hc=var/cache/$env/http_cache; [ -d $hc ] && { \cp -r $hc "$here/old_http_cache"; say "HTTP cache kept: $(find $hc -type f | wc -l) files"; }
 # the corrected package, offered by a local repository until it is published
-new=$([ $l = 2.x ] && echo 2.0.6 || echo 1.9.6); mkdir "$here/fixed"; curl -fsSL "https://codeload.github.com/se7enxweb/$P/tar.gz/refs/heads/$l" | tar xz -C "$here/fixed" --strip-components=1 || exit 1
+new=$([ $l = 2.x ] && echo 2.0.6 || echo 1.9.6)
+if [ -z "${PUBLISHED:-}" ]; then
+mkdir "$here/fixed"; curl -fsSL "https://codeload.github.com/se7enxweb/$P/tar.gz/refs/heads/$l" | tar xz -C "$here/fixed" --strip-components=1 || exit 1
 \cp -r "$t/full-$l/." "$here/fixed/"; sed -i 's#"name": "ezsystems/#"name": "se7enxweb/#' "$here/fixed/composer.json"
+fi
 \cp composer.lock "$here/old.lock"
-c composer config repositories.fixed "{\"type\":\"path\",\"url\":\"../fixed\",\"options\":{\"symlink\":false,\"versions\":{\"se7enxweb/$P\":\"$new\"}}}"
+[ -z "${PUBLISHED:-}" ] && c composer config repositories.fixed "{\"type\":\"path\",\"url\":\"../fixed\",\"options\":{\"symlink\":false,\"versions\":{\"se7enxweb/$P\":\"$new\"}}}"
 if [ $l = 2.x ]; then step "composer update se7enxweb/$P" c composer update se7enxweb/$P --no-interaction || exit 1
 else step "composer require se7enxweb/$P:^$new" c composer require "se7enxweb/$P:^$new" --no-interaction || exit 1; fi
 python3 - "$here/old.lock" composer.lock <<'E' | while read -r x; do say "moved: $x"; done
@@ -79,7 +82,7 @@ for n in sorted(set(a)|set(b)):
 E
 say "after the update, before cache:clear:"; open_pages "updated, caches not cleared"
 clear "updated"
-if [ $l = 2.x ] && [ -d "$here/old_http_cache" ]; then # as with a cache that cache:clear does not reach
+if [ -z "${PUBLISHED:-}" ] && [ $l = 2.x ] && [ -d "$here/old_http_cache" ]; then # as with a cache that cache:clear does not reach
     mkdir -p $hc; \cp -r "$here/old_http_cache/." $hc/; open_pages "updated, old HTTP cache"
     step "fos:httpcache:invalidate:tag ez-all" ring; cat "$here/step.txt" | grep . | head -3
 fi
