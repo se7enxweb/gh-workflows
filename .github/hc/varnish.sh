@@ -28,11 +28,11 @@ if [ ! -L ezpublish_legacy/var/site/storage ]; then [ -d ezpublish_legacy/var/si
 must $C ezplatform:install "$TYPE"; must $C bazinga:js-translation:dump web/assets --merge-domains; must yarn install --non-interactive --network-timeout 600000; must yarn build:prod
 export SYMFONY_HTTP_CACHE=0 SYMFONY_TRUSTED_PROXIES=127.0.0.1 HTTPCACHE_PURGE_TYPE=varnish HTTPCACHE_PURGE_SERVER=http://127.0.0.1:6081 PHP_CLI_SERVER_WORKERS=4
 server(){ [ -n "${SP:-}" ] && { kill $SP; sleep 2; }; must $C cache:clear; $C cache:pool:clear cache.global_clearer > /dev/null 2>&1; php -S 127.0.0.1:8080 -t web web/app.php > "$O/server.log" 2>&1 & SP=$!; for i in $(seq 1 60); do curl -s -o /dev/null -m 200 http://127.0.0.1:8080/ && break; sleep 2; done; }
-get(){ curl -s -m 200 --connect-to www.example.com:80:127.0.0.1:6081 -D "$O/h" -o "$O/p" -w '%{http_code}' "$W$1"; }
+get(){ curl -s -L -m 200 --connect-to www.example.com:80:127.0.0.1:6081 -D "$O/h" -o "$O/p" -w '%{http_code}' "$W$1"; }
 h(){ grep -i "^$1:" "$O/h" | tail -1 | tr -d '\r' | cut -d' ' -f2-; }
 fill(){ get "$U" > "$O/c"; sleep 3; get "$U" > "$O/c"; [ "$(cat "$O/c")" = 200 ] && [ "$(h X-Cache)" = HIT ]; }
-pick(){ php "$H/helper.php" pick > "$O/list" 2> "$O/e"; say "$(wc -l < "$O/list") pages with a text to choose from"; [ -s "$O/list" ] || { tail -5 "$O/e"; return 1; }
-  while IFS=$'\t' read -r id loc u f t lang text; do U=$u; fill || continue; grep -qF "$text" "$O/p" || continue; ID=$id F=$f LANG_=$lang; say "page $u (class $t, field $f): 200, comes from Varnish"; return 0; done < "$O/list"
+pick(){ php "$H/helper.php" pick > "$O/list" 2> "$O/e"; say "$(wc -l < "$O/list") texts to choose from"; grep -v Deprecated "$O/e" | tail -8 | cut -c1-400; [ -s "$O/list" ] || return 1; k=0
+  while IFS=$'\t' read -r id loc u f t lang text; do U=$u; get "$U" > "$O/c"; grep -qF "$text" "$O/p" || continue; k=$((k+1)); [ $k -gt 15 ] && break; fill || { echo "   $u ($t, $f): $(cat "$O/c") $(h X-Cache) $(h Cache-Control)"; continue; }; ID=$id F=$f LANG_=$lang; say "page $u (class $t, field $f): 200, comes from Varnish"; return 0; done < "$O/list"
   say "no page comes from Varnish"; get / ; cat "$O/h"; return 1; }
 sent(){ sleep 2; grep -cE 'ReqMethod +PURGE' "$O/purges"; }
 new(){ # was the page fetched from the web server again after the time $1? A soft purge gives the first visitor the old page.
@@ -50,7 +50,7 @@ server; pick || exit 1
 file=vendor/se7enxweb/friendsofsymfony-http-cache/src/ProxyClient/AbstractProxyClient.php; say "published file $(sha1sum < $file | cut -c1-12)"
 echo "-- in the compiled container"; grep -rhoE "new \\\\[A-Za-z\\\\]*VarnishProxyClientFactory\([^;]*;|->buildProxyClient\([^;]*;" var/cache/prod/Container*/ | sort | uniq -c | cut -c1-400
 rounds before 1
-cp "$H/AbstractProxyClient.php" $file; say "changed file $(sha1sum < $file | cut -c1-12)"; server; rounds after 2
+cp "$H/AbstractProxyClient.php" $file; say "changed file $(sha1sum < $file | cut -c1-12)"; server; pick || exit 1; rounds after 2
 # ---- a Varnish that does not run must not stop the editor
 docker stop -t 2 varnish > /dev/null; t=$(date +%s); $C fos:httpcache:invalidate:tag ez-all > "$O/x" 2>&1; say "after|Varnish stopped, tag command: exit $?, $(( $(date +%s) - t )) s|$(clean "$O/x" | grep -v Deprecated | head -3 | cut -c1-200 | tr '\n' ' ')"
 echo "-- requests Varnish got that are no GET and no POST"; grep -E 'ReqMethod|ReqURL|ReqHeader|RespStatus|RespReason' "$O/purges" | sort | uniq -c | sort -rn | head -60 | cut -c1-300
