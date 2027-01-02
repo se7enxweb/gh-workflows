@@ -3,8 +3,7 @@ name: Mails of the kernel, lines 1.1 and 6
 # Tries the kernel's mails in a new project, with the shipped settings, with a file and with an SMTP server.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read

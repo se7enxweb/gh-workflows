@@ -8,7 +8,7 @@ for p in("/kontaktformular","/showcase/form-test"):
         try: r=o.open(r,timeout=180)
         except urllib.error.HTTPError as e: r=e
         return r.code,r.geturl(),r.read().decode("utf8","replace")
-    s,u,b=go(B+p); F=[f for f in re.findall(r"<form.*?</form>",b,re.S) if "information_collection" in f]
+    s,u,b=go(B+p); F=[f for f in re.findall(r"<form.*?</form>",b,re.S) if "information_collection" in f or "_token" in f]
     if not F: print("LOOK page",p,s,"no form"); bad=1
     for f in F[:1]:
         d={}

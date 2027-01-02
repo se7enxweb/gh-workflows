@@ -1,0 +1,38 @@
+name: Demo data of the lines
+
+# Creates a project of each line with the corrected demo data and looks at the forms.
+
+on:
+    push:
+        branches: ['composer-answers']
+
+permissions:
+    contents: read
+
+jobs:
+    demo:
+        name: demo data ${{ matrix.v }}, PHP ${{ matrix.php }}
+        runs-on: ubuntu-22.04
+        timeout-minutes: 45
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { v: v1.1.0.22, php: '8.3', node: '20', ref: eb68fb41ad7a1bed2a494e24b32d51eb1c8b8af9, own: a8b3b506728119e43b46ecc652f5cbf218139f45 }
+                    - { v: v1.2.0.18, php: '8.3', node: '18', ref: f09887029577faf239f8a40b36591f75bd0dc0d4, own: c5dd852caeeb3703e8685d1ec3fa44e49c946934 }
+                    - { v: 1.3.0.22, php: '8.4', node: '24', ref: 722afc9fd5e7b35e43db4bccf1bbfabddb2a4983 }
+                    - { v: v6.0.0.5, php: '8.4', node: '24', ref: 722afc9fd5e7b35e43db4bccf1bbfabddb2a4983 }
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, xml, mbstring, ctype, iconv, zip, fileinfo, sodium, pdo_mysql, mysqli, pdo_sqlite, sqlite3
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ matrix.node }}
+            - run: corepack enable || npm install -g yarn@1
+            - run: bash .github/demo.sh ${{ matrix.v }} ${{ matrix.ref }} ${{ matrix.own }}
