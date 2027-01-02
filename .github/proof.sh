@@ -27,7 +27,7 @@ if [ ! -L ezpublish_legacy/var/site/storage ]; then mkdir -p ezpublish_legacy/va
 db=$(ls var/data_"$env".db); sqlite3 "$db" "update ezuser set email='you@example.com' where login='admin'"; echo "database $db"
 step "cache:clear" c php bin/console cache:clear
 echo "127.0.0.1 edit.platform.cjw.demo.se7enx.com legacy.platform.cjw.demo.se7enx.com" | sudo tee -a /etc/hosts > /dev/null
-sudo python3 "$here/.github/sink.py" > "$here/sink.txt" 2>&1 &
+sudo python3 "$here/.github/sink.py" "$here/rcpt.txt" > "$here/sink.txt" 2>&1 &
 sleep 2
 ( SE=$env; c php -S 127.0.0.1:8080 -t web web/app.php > ../server.log 2>&1 ) &
 for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8080/ && break; sleep 1; done
@@ -35,9 +35,13 @@ python3 "$here/.github/visit.py" "$env" > ../visit.txt 2>&1 || fail=1
 while read -r l; do say "$l"; done < ../visit.txt
 step "mail from the console" c php bin/console swiftmailer:email:send --from=me@example.com --to=you@example.com --subject=Trial --body=Trial
 step "spool sent" c php bin/console swiftmailer:spool:send
-sleep 2; n=$(grep -c MAIL "$here/sink.txt"); say "mails that reached the mail server: $n"
+sleep 2; n=$(wc -l < "$here/rcpt.txt"); say "mails that reached the mail server: $n"
 if [ "$env" = dev ] && [ "$n" != 0 ]; then fail=1; fi
 if [ "$env" = prod ] && [ "$n" = 0 ]; then say "control failed: the mail server saw nothing"; fail=1; fi
+sudo truncate -s0 "$here/rcpt.txt"; grep -E 'COLLECTED_INFO_(SENDER|RECIPIENT)\)' app/config/default_parameters.yml > ../shipped.txt
+python3 "$here/.github/form.py" send "$db" > ../form.txt 2>&1 || fail=1; while read -r l; do say "$l"; done < ../form.txt
+say "form mails before the spool is sent: $(wc -l < "$here/rcpt.txt")"; step "spool sent after the form" c php bin/console swiftmailer:spool:send; sleep 2
+python3 "$here/.github/form.py" who - "$here/rcpt.txt" ../shipped.txt > ../who.txt; while read -r l; do say "$l"; done < ../who.txt
 if [ -n "$redis" ]; then k=$(docker exec redis redis-cli dbsize); say "profiles in Redis: $k"; [ "${k##* }" != 0 ] || fail=1; fi
 [ $fail = 0 ] && say "ALL OK" || { say "NOT OK"; tail -30 ../server.log | cut -c1-400; tail -30 var/logs/"$env"*.log | grep -E 'CRITICAL|ERROR' | cut -c1-500; }
 exit $fail
