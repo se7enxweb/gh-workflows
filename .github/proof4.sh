@@ -39,8 +39,12 @@ while read -r l; do say "$l"; done < ../visit.txt
 step "mail from the console" c php bin/console swiftmailer:email:send --from=me@example.com --to=you@example.com --subject=Trial --body=Trial
 step "spool sent" c php bin/console swiftmailer:spool:send
 sleep 2; n=$(wc -l < "$here/rcpt.txt"); say "mails that reached the mail server: $n"
-if [ "$env" = dev ] && [ "$n" != 0 ]; then fail=1; fi
-if [ "$env" = prod ] && [ "$n" = 0 ]; then say "control failed: the mail server saw nothing"; fail=1; fi
+[ "$n" = 0 ] || { say "a mail left although the template has delivery off"; fail=1; }
+if [ "$env" = prod ]; then
+    sed -i 's/^    disable_delivery: true/    disable_delivery: false/' app/config/config.yml; step "delivery switched on as a customer does, cache:clear" c php bin/console cache:clear
+    step "second mail from the console" c php bin/console swiftmailer:email:send --from=me@example.com --to=you@example.com --subject=Trial --body=Trial; step "spool sent" c php bin/console swiftmailer:spool:send
+    sleep 2; n=$(wc -l < "$here/rcpt.txt"); say "mails that reached the mail server with delivery on: $n"; [ "$n" != 0 ] || { say "control failed: the mail server saw nothing"; fail=1; }
+fi
 sudo truncate -s0 "$here/rcpt.txt"; grep -E 'COLLECTED_INFO_(SENDER|RECIPIENT)\)' app/config/default_parameters.yml > ../shipped.txt
 python3 "$here/.github/form2.py" send "$db" "$env" > ../form.txt 2>&1 || fail=1; while read -r l; do say "$l"; done < ../form.txt
 say "form mails before the spool is sent: $(wc -l < "$here/rcpt.txt")"; step "spool sent after the form" c php bin/console swiftmailer:spool:send; sleep 2

@@ -37,6 +37,11 @@ for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8080/ && break; s
 f=vendor/se7enxweb/admin-ui-bundle/bundle/EventListener/SecurityListener.php
 t() { local rc; "$@" > ../t.txt 2>&1; rc=$?; while read -r l; do say "${l#LOOK }"; done < ../t.txt; [ $rc = 0 ] || fail=1; }
 \cp -f "$here/.github/SL-2.x.php" "$f"; step "cache:clear with the correction" c php bin/console cache:clear
-t python3 "$here/.github/reset.py" ask "$here/rcpt.txt.mail"; step "spool sent" c php bin/console swiftmailer:spool:send; sleep 2; say "mails: $(wc -l < "$here/rcpt.txt")"
-t python3 "$here/.github/reset.py" use "$here/rcpt.txt.mail"
+for e in dev prod; do SE=$e; say "as shipped, $e: transport $(c php bin/console debug:container --parameter=swiftmailer.mailer.default.transport.name --format=json 2>/dev/null | tr -d '\n ')"; done
+c php bin/console swiftmailer:email:send --from=me@example.com --to=you@example.com --subject=Trial --body=Trial > /dev/null 2>&1; c php bin/console swiftmailer:spool:send > /dev/null 2>&1; sleep 2; say "as shipped, $env: mails that leave: $(wc -l < "$here/rcpt.txt")"
+sed -i 's/^    disable_delivery: true/    disable_delivery: false/' app/config/config.yml; sudo rm -f "$here/rcpt.txt.mail"; sudo truncate -s0 "$here/rcpt.txt"
+SE=dev; say "delivery on, dev: transport $(c php bin/console debug:container --parameter=swiftmailer.mailer.default.transport.name --format=json 2>/dev/null | tr -d '\n '), preset addresses: $(c php bin/console debug:container --parameter=swiftmailer.mailer.default.delivery_addresses --format=json 2>/dev/null | grep -c @)"; SE=$env
+step "delivery switched on, cache:clear" c php bin/console cache:clear
+t python3 "$here/.github/reset2.py" ask "$here/rcpt.txt.mail"; step "spool sent" c php bin/console swiftmailer:spool:send; sleep 2; say "mails: $(wc -l < "$here/rcpt.txt")"
+t python3 "$here/.github/reset2.py" use "$here/rcpt.txt.mail"
 [ $fail = 0 ] && say "ALL OK" || { say "NOT OK"; tail -30 var/logs/"$env"*.log | grep -E 'CRITICAL|ERROR' | cut -c1-400; }; exit $fail
