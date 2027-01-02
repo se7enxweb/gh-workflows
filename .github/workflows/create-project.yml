@@ -3,8 +3,7 @@ name: Create project
 # Creates new projects from two release branches, with Composer's own scripts.
 
 on:
-    push:
-        branches: ['composer-answers']
+    workflow_dispatch:
 
 permissions:
     contents: read
